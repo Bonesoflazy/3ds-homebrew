@@ -135,6 +135,17 @@ paths and put the `cd` inside the build command itself rather than relying on an
 |---|---|---|---|
 | meadowvale | `apps/meadowvale/` | `apps/meadowvale/CLAUDE.md` | farming + reputation game (citro2d) |
 
+## Git and GitHub
+
+- The whole workspace is one git repo, pushed to the **public** repo https://github.com/Bonesoflazy/3ds-homebrew (branch `main`,
+  remote `origin`, SSH). Commit and push only when the user asks.
+- Commits must use the repo-local identity `Noelle Whipple <212815950+Bonesoflazy@users.noreply.github.com>` (already set in
+  `.git/config`). Never commit with a personal email: the repo is public.
+- Before committing, check that nothing personal or secret is staged. `.gitignore` keeps out build outputs, `**/romfs/gfx/` (generated
+  `.t3x`) and `tools/bin/`. `.gitattributes` keeps text files LF (shell scripts break with CRLF) and `.bat` files CRLF.
+- GitHub CLI: `C:\Program Files\GitHub CLI\gh.exe` (installed with winget). It may not be on the PATH of an already-open shell, so
+  call it by full path if `gh` isn't found.
+
 ## Testing and deployment
 
 - **Fast loop:** build the `.3dsx`. On the 3DS, open Homebrew Launcher and press **Y** (netloader). On the PC, run `3dslink <name>.3dsx`
