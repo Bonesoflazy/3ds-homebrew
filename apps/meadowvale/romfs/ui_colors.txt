@@ -1,0 +1,16 @@
+# Meadowvale UI text colours. Edit these to match your gfx/ui.png boxes, then rebuild.
+# Format:  name = R G B        (0-255 each, optional 4th number = alpha). Anything after # is ignored.
+
+# Text on the top-screen boxes
+box_text      = 34 28 40       # dialogue, menus, warning prompt, delete confirmation   (on box 0)
+name_text     = 34 28 40       # speaker's name                                          (on box 1)
+select_text   = 34 28 40       # the highlighted menu option                             (on box 2)
+disabled_text = 150 140 150    # options you can't pick yet ("needs Friendly")
+warn_text     = 34 28 40       # "This could affect your reputation"                      (on box 6)
+danger_text   = 170 40 40      # "A: Delete" on the delete-world confirmation
+
+# Bottom screen and general
+hud_text      = 255 250 235    # main text: day, clock, crop names, goal line, "Day N" when you sleep
+hud_dim       = 170 190 170    # labels, hints, controls
+accent        = 250 214 110    # credits, notifications, crop counts, title logo
+bottom_bg     = 36 40 56       # bottom screen background colour

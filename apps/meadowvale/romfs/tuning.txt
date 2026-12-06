@@ -1,0 +1,58 @@
+# ==================================================================================================
+#  MEADOWVALE TUNING   name = whole number.   Anything after # is a comment.
+# ==================================================================================================
+
+# ---- Moon-mites (pests) ----
+pests              = 1      # 1 = on, 0 = off
+pest_chance        = 15     # % chance each planted, unripe crop gets mites each day
+pest_hour          = 10     # hour of the day they show up (10 = 10:00)
+
+# ---- Napping (press A on your bed during the day) ----
+nap_hours          = 2      # length of a short nap, in game hours
+
+# ---- Gifts (one per villager per day) ----
+# (Good gifts count toward rep_daily_cap below. Bad ones always count.)
+gift_love          = 2      # reputation change for a loved gift
+gift_like          = 1
+gift_neutral       = 0
+gift_hate          = -3
+
+# ---- Lava fishing ----
+rod_price          = 120    # Wren's heat-proof rod
+fish_wait_min      = 2      # seconds before a bite (random between min and max)
+fish_wait_max      = 6
+fish_react_ms      = 800    # how long you have to press A when it bites, in milliseconds
+fish_hits          = 3      # good timing presses needed to land a fish
+fish_misses        = 2      # bad presses allowed before it gets away
+wren_fish_rep      = 2      # reputation for showing Wren your first fish
+
+# ---- Pip's rock quest ----
+rocks_quest_money  = 60     # credits Pip gives you
+rocks_quest_rep    = 3      # reputation for finishing it
+
+# ---- Reputation ----
+# Easy to fall, slow to climb. Reputation runs from rep_min to rep_max.
+# Slipping into Wary or Distrusted takes one or two bad choices. Climbing back takes days, and climbing
+# higher takes a while: good deeds can only raise reputation a little each day (the caps below).
+rep_start          = -9     # a new world starts here (Wary). Meeting all 4 villagers brings you to about -5.
+rep_min            = -40
+rep_max            = 70
+# Where each tier starts. Below wary_at is Distrusted (villagers won't buy from you).
+wary_at            = -12
+neutral_at         = 0      # Tobin's south field lease
+friendly_at        = 25     # Pip's rock quest, Lava Pepper seeds
+trusted_at         = 50
+# Good things
+rep_meet           = 1      # meeting a villager for the first time (not capped)
+sales_goal         = 8      # goods to sell in one day for the daily bonus...
+rep_daily_sales    = 1      # ...and the bonus
+# Most reputation that gifts + the sales bonus can earn in ONE day, by tier (0 = no limit).
+# Rough climb times at the cap: Distrusted -> Wary ~3 days, Wary -> Neutral ~3 days,
+# Neutral -> Friendly ~8 days, Friendly -> Trusted ~8 days (quests make it a bit quicker).
+rep_cap_distrusted = 1
+rep_cap_wary       = 2
+rep_daily_cap      = 3      # Neutral and up
+# Bad things (never capped)
+rep_trample        = -5     # walking through Mira's starpetals (once a day; you're only warned the first time)
+rep_night          = -4     # creeping around the village between 01:00 and 05:00
+rep_tired          = -2     # a villager sees you haven't slept (never takes you below 0)

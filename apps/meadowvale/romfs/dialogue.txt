@@ -1,0 +1,433 @@
+# ==================================================================================================
+#  MEADOWVALE DIALOGUE
+# ==================================================================================================
+#  How this file works:
+#
+#  [section.name]      Starts a list of things that can be said in one situation.
+#                      Villager sections are  [villager.situation]  e.g.  [pip.friendly]
+#
+#  ---                 Separates the different entries in a section. When the game needs a line,
+#                      it picks ONE entry at random (and avoids repeating the last one it picked).
+#
+#  Each line of text inside an entry is its own text box, so an entry with three lines plays as three
+#  boxes in a row. Keep each line short enough to fit (about 3 lines in the box, roughly 150 characters).
+#
+#  {this|that|other}   Picks one of the options at random every time the line is shown.
+#  {item} {amount}     Filled in by the game where it makes sense: {item} = the thing being sold/given,
+#  {npc} {day}         {amount} = credits, {npc} = who is talking, {day} = day number,
+#  {credits} {fav}     {credits} = your credits, {fav} = the villager's favorite crop.
+#  {rocks}             how many rocks there are on the map (for Pip's quest).
+#
+#  Lines starting with # are comments. Blank lines are ignored.
+#  Villagers: tobin, mira, pip, wren.   Situations a villager can have:
+#    first          the very first time you talk to them
+#    wary           your reputation is Wary or Distrusted
+#    neutral        Neutral (also mixed in when you're Friendly or better)
+#    friendly       Friendly or Trusted
+#    night          at night (sometimes used instead of the above)
+#    tired          you haven't been sleeping (always wins)
+#    sell / sell_favorite / no_sale                    when you sell them things
+#    gift_love / gift_like / gift_neutral / gift_hate / gift_already   when you give a gift
+#    gift.<item key>   a special reaction to ONE item (wins over gift_love etc.), e.g. [pip.gift.geralds_pebble]
+#    before_elder   before you've talked to Tobin (they send you to him)
+#    no_money       when you try to sell to someone who can't pay (Pip)
+#  Anything missing for a villager falls back to the [default.situation] section.
+# ==================================================================================================
+
+
+# --------------------------------------------------------------------------------------------------
+#  Story
+# --------------------------------------------------------------------------------------------------
+[story.intro]
+Your home colony held a vote about you. It was unanimous.
+"Neurotic," they said. "Shifty. A loose cannon. Not one of us."
+So here you are at the edge of Meadowvale, with a small bag and a reputation that somehow got here first.
+The colony elder, Tobin, might have a place for someone like you. He lives in the village, west of the bridge.
+
+[story.elder_gift]
+So you're the one they sent away. Hmm. You do look a bit... twitchy.
+Folks here are nervous about you. I won't pretend otherwise.
+But there's an old farm at the west end of the village that nobody wants. The soil is stubborn and the ghost is worse. Kidding. Probably.
+It's yours. Here's the gate key, some Starroot seeds, and a few credits to get started.
+Face the soil and press A to till it, plant, water, and harvest. Water your crops every day.
+Sell what you grow to folks around here. Earn their trust. And try not to give anyone a reason to call you shifty.
+
+[home.intro]
+Ugh. Nobody has cleaned this place in years. There's dust and junk everywhere.
+Face a mess and press A to clean it up. A little more piles up every day.
+Go to bed with the house spotless and you'll wake up well rested, and quicker on your feet.
+There's a note pinned to the wall by the bed. Looks like the last farmer left instructions.
+
+[home.note]
+"To whoever gets this farm next..."
+"Face a patch of soil in the field and press A to till it. Press A again to plant the seed you picked with L/R."
+"Water each crop every day by pressing A on it. Only watered crops grow overnight. Shoo away any moon-mites you see on them."
+"When a crop is ripe, press A to pick it. Sell it to the villagers. Everyone has a favorite they'll pay extra for."
+"Sell enough in one day and folks start to trust you. Trust means better prices, and Mira will sell you better seeds."
+"Things wash up all over this rock: crystals, meteorite bits, junk from Earth. Pick them up. Somebody will want them as a gift."
+"And sleep in your own bed at night. Nobody trusts a farmer who prowls around in the dark. - The last farmer"
+
+[home.nap]
+You lie down for a quick nap...
+
+[fish.first_catch]
+Your first lava fish! It's still sizzling.
+Wren has been fishing here forever and never caught one. Maybe go show them.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Fallbacks for every villager
+# --------------------------------------------------------------------------------------------------
+[default.sell]
+Thanks. That comes to {amount} credits.
+---
+{amount} credits. {Pleasure doing business.|Fair's fair.|Here you go.}
+
+[default.sell_favorite]
+Ooh, {item}! My favorite. Here's {amount} credits.
+
+[default.no_sale]
+I... don't think I want to buy anything from you. Not after what I've heard.
+
+[default.gift_love]
+For me? {item}?! I love this. Thank you!
+
+[default.gift_like]
+Oh, {item}. That's nice of you. Thanks.
+
+[default.gift_neutral]
+Um. {item}. Okay. Thanks, I guess.
+
+[default.gift_hate]
+...{item}? Why would you give me this?
+
+[default.gift_already]
+You already gave me something today. Save it for tomorrow!
+
+[default.before_elder]
+You're the exile. Tobin wants to see you before anyone else does. His house is the first one past your farm gate.
+---
+Talk to Tobin first. He's the elder. First house east of the farm. Look for the "!".
+
+[default.no_money]
+I can't buy anything right now. Sorry.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Tobin, the colony elder
+# --------------------------------------------------------------------------------------------------
+[tobin.first]
+Greetings, traveler. Welcome to Meadowvale.
+
+[tobin.wary]
+I gave you that farm. Don't make me regret it.
+---
+People are calling you shifty. Neurotic, even. Prove them wrong.
+---
+Hmph. You're still here, then.
+---
+Keep your head down and your crops watered. That's all I ask.
+---
+I hear things. Make sure they're good things.
+---
+The farm is a second chance. Most of us don't get one.
+
+[tobin.neutral]
+How's the farm? Our ancestors named this place after a 'meadow.' Nobody here knows what that is.
+---
+If you ever need more room, I could lease you the overgrown field south of your house.
+---
+When I was young, the lava came right up to the village. We moved the village. The lava did not apologize.
+---
+Starroot is forgiving. Water it, and it grows. If only people worked the same way.
+---
+I've been elder for two hundred cycles. Mostly it means people tell me about their fences.
+---
+The Moon turns slow out here. Plenty of time to fix mistakes, if you're willing.
+---
+Pip asked me if rocks have feelings. I said I'd look into it.
+I'm still looking.
+---
+Water your crops before the Sun gets high. Trust me, it makes a difference.
+---
+Day {day} for you here, isn't it? Time moves strangely on the Moon. {Or maybe that's just me.|Or I'm getting old.}
+---
+# Gerald for Elder
+Gerald has filed paperwork to run for elder. I don't know who helped him fill it out. I have suspicions.
+
+[tobin.friendly]
+You've done good work out there. Folks have stopped locking their doors. Mostly.
+---
+I'm glad we took you in.
+---
+My grandmother swore the blue world grows something called a "tomato." Nobody up here has ever seen one.
+Sometimes I look up at Earth and wonder if one's looking back.
+
+[tobin.night]
+Out stargazing? Me too. I've been counting the same three stars for two hundred cycles.
+
+[tobin.all_met]
+You've met everyone! You're practically a local now.
+Stay as long as you like, friend. The craters are lovely this time of cycle.
+
+[tobin.tired]
+You look like you haven't slept in days. Go home and rest. The farm will keep.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Mira, the gardener
+# --------------------------------------------------------------------------------------------------
+[mira.first]
+Oh! You're the new one everyone's whispering about.
+Careful where you step. These are my starpetals. They only open when someone hums to them in the dark.
+If you need seeds, I sell them. Even to you. Probably.
+
+[mira.before_elder]
+Not yet. Tobin hasn't seen you, and I don't sell seeds to people Tobin hasn't seen.
+
+[mira.wary]
+Mm-hm. Hello. Please stay on the path near the flowers.
+...Please.
+---
+Oh. It's you. Hello.
+---
+Please mind the flowers. They're very old.
+---
+I'll still sell you seeds. Credits are credits.
+---
+Everyone says you're a shifty oddball. You seem... fine? I'm still watching you, though.
+
+[mira.neutral]
+The starpetals look {happier|perkier|a little shinier} today, don't you think?
+---
+Glowberries taste like the sky looks right before a storm. That's a compliment.
+---
+I talk to my starpetals every morning. They don't talk back, which makes them great listeners.
+---
+Seeds want three things: soil, water, and somebody who believes in them.
+---
+Did you know Lava Peppers only sprout if they're a little bit angry? Mine are furious.
+---
+If you ever have extra Glowberries, I'm buying. Just saying.
+---
+My grandmother planted the first starpetal here. I've kept every one alive since.
+Well. Except one. We don't talk about that one.
+---
+# Gerald for Elder
+Someone left a pebble on my doorstep with a note: VOTE GERALD.
+My starpetals are nervous. I'm nervous.
+
+[mira.friendly]
+There's my favorite farmer! The starpetals perk up when you visit.
+---
+I've been saving some Lava Pepper seeds for you. They like it hot.
+---
+Can I tell you a secret? I hum to the starpetals during the day too.
+They don't open. I just like the company.
+
+[mira.night]
+Shh... they're opening. Hum along if you know the tune.
+
+[mira.tired]
+Oh dear, look at those eyes. Even starpetals close up at night, you know. Get some sleep.
+
+[mira.gift_love]
+{item}! How did you know? This is going right next to the starpetals.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Pip, a kid who never stops moving
+# --------------------------------------------------------------------------------------------------
+[pip.first]
+Whoa. Are you the one who got kicked out? That's so cool.
+I'm Pip. I know every rock in this colony. There are {rocks}. I named all of them.
+
+[pip.wary]
+My mom says I'm not supposed to talk to you.
+...She says you're a nutcase. What's that like? Is it fun? Don't tell her I asked.
+---
+I'm not talking to you. ...Okay, a little bit.
+---
+Mom says you're 'neurotic.' I looked it up. It sounds AWESOME.
+---
+Can you do anything weird right now? Just one weird thing?
+---
+Gerald says hi. Don't tell my mom Gerald talked to you.
+
+[pip.neutral]
+Rock number four is called Gerald. He's my favorite.
+---
+I tried to fish with Wren once. I caught a cold. Is that a fish?
+---
+If you stare at the lava long enough it stares back.
+Okay, it doesn't. But it FEELS like it.
+---
+I'm going to be a farmer when I grow up. Or a rock. Rocks don't have chores.
+---
+Gerald moved last night. Okay, I moved him. But he WANTED to move.
+---
+Do you think there are kids down on Earth? Do they have a Gerald?
+---
+Glowberries make your tongue glow for a whole hour. I timed it.
+---
+# Gerald for Elder
+Gerald is running for elder! I'm his campaign manager.
+Our slogan is "Gerald: He's Solid." I came up with it. Took me all day.
+
+[pip.friendly]
+You're the best! Way more fun than Gerald. Don't tell Gerald.
+---
+Glowberries are my favorite. They make your tongue glow!
+---
+I made up a song about you. It goes "{farmer farmer, crop crop crop|dirt dirt, water, dirt|you're weird and that's okay}."
+That's the whole song.
+
+[pip.night]
+I'm not tired! I'm NOT tired. I'm... a little tired.
+
+[pip.tired]
+Whoa, you look like a zombie! A cool zombie. But still. Go to bed!
+
+[pip.gift_love]
+{item}?! For ME?! This is the BEST DAY.
+---
+Whoa. {item}. I'm putting it in my secret box. You can't know where the box is.
+---
+{item}! {I'm gonna show EVERYONE.|Mom is going to be so confused.|You're my favorite grown-up. Don't tell Tobin.}
+
+# Pip gets Gerald's pebble
+[pip.gift.geralds_pebble]
+Is that... Gerald's pebble? He GAVE it to you? And you're giving it to ME?
+I'm naming it. It's called Gerald Two. Gerald Two, meet everyone.
+
+# You try to sell Pip something
+[pip.no_money]
+Sell me stuff? I have four buttons and a pebble. Not Gerald. A different pebble.
+---
+I don't have credits. I'm a kid. Mom says I can have credits when I stop licking rocks.
+---
+I can pay you in rock facts. Fact one: rocks are great. That's all the facts.
+
+# Before you've talked to Tobin
+[pip.before_elder]
+You have to talk to Tobin first. That's the rule. I don't make the rules. I'd make way better ones.
+
+[pip.gift_hate]
+Ew. {item}. Is this a prank? Good prank. Still ew.
+
+# Pip's rock quest (offered once you're Friendly)
+[pip.rocks_offer]
+Hey. HEY. You're my friend now, right? So I can tell you about the rocks.
+There are {rocks} rocks in Meadowvale and they get lonely. Nobody ever says hi to them.
+Can you go say hi to all {rocks}? Just walk up and press A. They'll know.
+Gerald's the one down by the lava river on the east bank. Be nice to him. He's sensitive.
+
+[pip.rocks_reminder]
+Did you say hi to all the rocks yet? {They're waiting.|Don't forget the ones across the bridge!|Your farm has rocks too, you know.}
+---
+There are {rocks} rocks. {rocks}! Did you count? I counted.
+
+[pip.rocks_done]
+You did it?! All {rocks}?! They must be SO happy.
+Did Gerald say anything? ...He did? He NEVER talks to me.
+That's okay. He's shy. Here, take my allowance. I was saving it for a rock, but you earned it.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Wren, the lava fisher
+# --------------------------------------------------------------------------------------------------
+[wren.first]
+Shh... the lava fish are listening.
+You're the exile? Don't care. Fish don't care either. Caught nothing since Earthrise.
+When they're not biting I tinker with tools. Come see me if you want a better watering can.
+
+[wren.before_elder]
+Shh. Go see Tobin. Then we'll talk. Maybe.
+
+[wren.wary]
+You're scaring the fish. Or I am. Hard to say.
+---
+Mm.
+---
+You're blocking my light.
+---
+Don't touch my line.
+---
+Heard you were a loose cannon. Fish don't care. I'm still deciding.
+
+[wren.neutral]
+Still nothing. Toasty, though.
+---
+Lava fish are real. I've seen one. Once. It looked at me funny.
+---
+A good watering can is like a good friend. Doesn't leak, doesn't complain.
+---
+Spicy food helps you think. That's why I eat Lava Peppers. Haven't had a thought in years.
+---
+I fixed Tobin's fence again. He leans on it when he tells stories. It's a long story.
+---
+Patience is the whole trick. With fish, with tools, with neighbors.
+---
+I made a heat-proof rod. Two, actually. Don't need two. You could buy one.
+---
+# Gerald for Elder
+Heard the rock's running for elder. Gerald's got my vote. Never once scared off a fish.
+
+[wren.friendly]
+Sit a while. The lava's nice and loud today.
+---
+Lava Peppers, now that's a real snack. Bring me some if you grow them.
+---
+The bridge hums at night. Nobody else hears it. I've stopped telling people.
+You hear it too? ...Huh.
+
+[wren.night]
+The lava glows brighter at night. Still no fish.
+
+[wren.tired]
+You look worse than the fish I don't catch. Get some sleep, farmer.
+
+# The first time you talk to Wren after catching any fish
+[wren.first_fish]
+...Is that a fish? Did YOU catch that?
+Years. I've been sitting here for YEARS.
+...
+Okay. Fine. Good catch. Really. Don't tell anyone I said that.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Rocks (only during Pip's quest) and Gerald (any time after you meet him)
+# --------------------------------------------------------------------------------------------------
+[aaron.rock]
+# The top-left rock (map letter a). Add more versions with --- if you like.
+This rock is named Aaron. It's pretty dull...
+
+[rock.hello]
+You say hi to the rock. The rock says nothing.
+---
+You wave at the rock. It does not wave back. Classic rock.
+---
+"Hello, rock." ...Silence. A respectful silence, maybe.
+---
+You give the rock a friendly pat. It's warm from the Sun.
+
+[gerald.first]
+You say hi to the rock.
+...
+"Hey."
+"Pip's friend, right? Kid talks about me a lot. Never knows what to say back."
+"Here. Found this under me. Give it to someone who needs it. Don't make it weird."
+
+[gerald.chatter]
+"Hey."
+---
+"Still here. Rock stuff, you know."
+---
+"Saw Earth rise again this morning. {Never gets old.|Blue. Very blue.|Kind of showing off, honestly.}"
+---
+"Don't tell Pip I talk. The kid would never leave."
+---
+"Wren caught a fish? ...Huh. Good for Wren."
+---
+# Gerald for Elder
+(Gerald appears to be wearing a tiny campaign button. It says GERALD.)

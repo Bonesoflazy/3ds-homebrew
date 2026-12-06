@@ -1,0 +1,11 @@
+build/
+*.elf
+*.3dsx
+*.cia
+*.smdh
+*.bnr
+*.map
+*.lst
+tools/bin/
+
+**/romfs/gfx/

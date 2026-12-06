@@ -1,0 +1,32 @@
+# ==================================================================================================
+#  WHAT VILLAGERS THINK OF GIFTS
+# ==================================================================================================
+#  [villager]      tobin, mira, pip or wren
+#  love = ...      Keys of things they love  (reputation + gift_love in tuning.txt)
+#  like = ...      Keys of things they like  (reputation + gift_like)
+#  hate = ...      Keys of things they hate  (reputation + gift_hate, which is negative)
+#  Anything not listed is "neutral" (gift_neutral).
+#
+#  Keys are separated by spaces. Item keys are in items.txt; crops are starroot, glowberry, lava_pepper.
+#  You can give each villager one gift per day. What they say back is in dialogue.txt (gift_love etc).
+# ==================================================================================================
+
+[tobin]
+love = earth_trinket starroot
+like = moon_crystal magma_minnow glowberry
+hate = glow_lichen
+
+[mira]
+love = glowberry glow_lichen
+like = starroot moon_crystal
+hate = ember_eel cinder_carp magma_minnow
+
+[pip]
+love = geralds_pebble moon_crystal meteorite_chip glowberry
+like = earth_trinket starroot
+hate = lava_pepper glow_lichen
+
+[wren]
+love = lava_pepper cinder_carp
+like = ember_eel magma_minnow meteorite_chip
+hate = earth_trinket

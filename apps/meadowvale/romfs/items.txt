@@ -1,0 +1,81 @@
+# ==================================================================================================
+#  MEADOWVALE ITEMS  (things you can find, catch, sell and give - crops are built in and not listed here)
+# ==================================================================================================
+#  [key]          Short id with no spaces. gifts.txt uses it. Saves remember items by this key,
+#                 so don't rename a key once you've used it in a world (reordering is fine).
+#  name       =   What the game calls one of them.
+#  plural     =   More than one (optional; defaults to the name).
+#  icon       =   Cell number in gfx/tiles.png for its picture (16x16, transparent background).
+#  sell       =   Base price villagers pay (0 = they won't buy it).
+#  forage     =   How many appear around the map each morning (0 = never found lying around).
+#  area       =   Where forage spawns: farm, village, or anywhere.
+#  fish       =   How often it bites when lava fishing, compared to other fish (0 = not a fish).
+#  difficulty =   1 (easy) to 5 (hard): how fast the reel-in marker moves and how small the target is.
+#
+#  The crops' keys (for gifts.txt) are: starroot, glowberry, lava_pepper
+# ==================================================================================================
+
+# ---- Forage: lying around each morning, walk over them to pick them up ----
+[moon_crystal]
+name    = Moon Crystal
+plural  = Moon Crystals
+icon    = 48
+sell    = 10
+forage  = 2
+area    = anywhere
+
+[meteorite_chip]
+name    = Meteorite Chip
+plural  = Meteorite Chips
+icon    = 49
+sell    = 6
+forage  = 3
+area    = anywhere
+
+[glow_lichen]
+name    = Glow Lichen
+plural  = Glow Lichen
+icon    = 50
+sell    = 4
+forage  = 3
+area    = village
+
+[earth_trinket]
+name    = Earth Trinket
+plural  = Earth Trinkets
+icon    = 51
+sell    = 20
+forage  = 1
+area    = anywhere
+
+# ---- Lava fish: buy a heat-proof rod from Wren, face the lava and press A ----
+[magma_minnow]
+name       = Magma Minnow
+plural     = Magma Minnows
+icon       = 52
+sell       = 18
+fish       = 10
+difficulty = 1
+
+[ember_eel]
+name       = Ember Eel
+plural     = Ember Eels
+icon       = 53
+sell       = 36
+fish       = 5
+difficulty = 3
+
+[cinder_carp]
+name       = Cinder Carp
+plural     = Cinder Carp
+icon       = 54
+sell       = 80
+fish       = 1
+difficulty = 5
+
+# ---- Special ----
+[geralds_pebble]
+name    = Gerald's Pebble
+plural  = Gerald's Pebbles
+icon    = 55
+sell    = 0
