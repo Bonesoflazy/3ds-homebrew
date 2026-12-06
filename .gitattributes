@@ -1,0 +1,5 @@
+# Keep text files LF in every checkout (shell scripts break with CRLF); .bat files stay CRLF for cmd.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.wav binary
