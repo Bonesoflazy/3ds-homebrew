@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meadowvale Dialogue Editor</title>
+<style>
+	:root { --bg: #1b1926; --panel: #262335; --line: #3a3550; --text: #e8e4f4; --dim: #9a93b5; --accent: #ffd86b; --warn: #ff9a5c; --bad: #ff5c7a; --good: #7be08a; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+	body { display: flex; flex-direction: column; }
+	button, select, input, textarea { font: inherit; color: var(--text); background: #332f47; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; }
+	button { cursor: pointer; }
+	button:hover:not(:disabled) { background: #403a5a; }
+	button:disabled { opacity: .45; cursor: default; }
+	button.primary { background: #4a3f16; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+	a { color: var(--accent); }
+	code { font: 12px Consolas, monospace; color: var(--dim); }
+	#bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+	#title { font-weight: 700; color: var(--accent); margin-right: 6px; }
+	#search { width: 280px; }
+	.sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+	#main { flex: 1; display: flex; min-height: 0; }
+
+	#tree { width: 300px; background: var(--panel); border-right: 1px solid var(--line); overflow: auto; padding: 6px 0; user-select: none; }
+	.tn { padding: 3px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+	.tn:hover { background: #332f47; }
+	.tn.grp { color: var(--text); }
+	.tn.grp.top { font-weight: 700; margin-top: 4px; }
+	.tn .car { width: 10px; color: var(--dim); }
+	.tn.sel { background: #4a3f16; color: var(--accent); }
+	.tn .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; margin-left: 4px; }
+	.tn.own .dot { background: var(--good); }
+	.tn.unused .dot { background: var(--dim); }
+	.tn.fallback .dot { border: 1.5px solid var(--dim); }
+	.tn.fallback .lbl, .tn.none .lbl { color: var(--dim); font-style: italic; }
+	.tn.none .dot { border: 1.5px dashed #5d5677; }
+	.tn .lbl { overflow: hidden; text-overflow: ellipsis; }
+	.tn .cnt { margin-left: auto; color: var(--dim); font-size: 11px; }
+	.tn .bang { color: var(--warn); font-weight: 700; }
+	.tn.act { color: var(--accent); font-size: 12px; }
+
+	#editor { flex: 1; overflow: auto; padding: 14px 22px 40px; min-width: 380px; }
+	#editor h2 { margin: 4px 0 6px; font-size: 18px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+	.secname { font-size: 12px; }
+	.crumbs { color: var(--dim); font-size: 12px; }
+	.help { color: var(--text); max-width: 760px; }
+	.hint { color: var(--dim); font-size: 12px; }
+	.row { display: flex; gap: 8px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+	.empty { max-width: 620px; margin-top: 40px; color: var(--dim); }
+	.empty h2 { color: var(--text); }
+	.entry { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 10px 0; max-width: 860px; }
+	.entry.cur { border-color: var(--accent); }
+	.entry.ro pre { margin: 4px 0; white-space: pre-wrap; font: 13px/1.5 "Segoe UI", sans-serif; color: var(--dim); }
+	.entry.ro { cursor: pointer; }
+	.ehead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--dim); }
+	.ehead b { color: var(--text); font-weight: 600; }
+	.ehead .tools { margin-left: auto; display: flex; gap: 4px; }
+	.ehead .tools button { padding: 1px 8px; font-size: 12px; }
+	textarea.lines, textarea.sayline { width: 100%; resize: none; overflow: hidden; background: #fbf5e6; color: #221c28; border-color: #c9bfa8;
+		font: 15px/1.55 "Segoe UI", sans-serif; padding: 6px 10px; min-height: 34px; }
+	textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+	input.note { width: 100%; margin-top: 6px; font-size: 12px; color: var(--dim); background: transparent; border-style: dashed; }
+	.probs div { font-size: 12px; margin-top: 3px; }
+	.missing { background: #2c2438; border: 1px dashed var(--line); border-radius: 6px; padding: 4px 12px; max-width: 860px; }
+	.say { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: start; margin: 6px 0; max-width: 900px; padding: 4px; border-radius: 6px; border: 1px solid transparent; }
+	.say.cur { border-color: var(--accent); }
+	.say .who { text-align: right; padding-top: 7px; color: var(--dim); font-weight: 600; }
+	.say .who.edited::after { content: ' *'; color: var(--accent); }
+
+	#side { width: 664px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; overflow-x: hidden; padding: 10px 14px; }
+	#side h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+	#pvWrap { background: #0d0c13; border-radius: 12px; padding: 10px; max-width: 620px; }
+	#pv { width: 100%; height: auto; aspect-ratio: 400 / 240; image-rendering: pixelated; display: block; cursor: pointer; }
+	#pvBar { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+	#pvInfo { color: var(--dim); font-size: 12px; margin-left: 6px; }
+	#vars { display: grid; grid-template-columns: 120px 1fr; gap: 4px 8px; align-items: center; }
+	#vars label { color: var(--dim); font: 12px Consolas, monospace; }
+	#vars input { padding: 2px 6px; }
+	#problems .prob { padding: 3px 4px; cursor: pointer; border-radius: 3px; }
+	#problems .prob:hover { background: #332f47; }
+	#problems .where { color: var(--dim); font: 11px Consolas, monospace; }
+	.w-warn { color: var(--warn); } .w-bad { color: var(--bad); } .w-ok { color: var(--good); }
+	#cheatBox summary { cursor: pointer; margin-top: 14px; color: var(--dim); }
+	#cheat table { border-collapse: collapse; width: 100%; font-size: 12px; margin-bottom: 4px; }
+	#cheat td { padding: 3px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+	#cheat td:first-child { white-space: nowrap; width: 1%; }
+	#cheat td:last-child { white-space: nowrap; width: 1%; text-align: right; }
+	#cheat code { color: var(--accent); cursor: pointer; }
+	#cheat tr.off { opacity: .55; }
+	#cheat .cheat-sub { margin: 10px 0 4px; font-weight: 600; }
+	#cheat button.ins { padding: 0 8px; font-size: 11px; }
+	#status { padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); min-height: 24px; }
+	#start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+	#start .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 22px 28px; max-width: 580px; }
+	#start h2 { margin: 0 0 8px; color: var(--accent); }
+	#start p { color: var(--dim); }
+</style>
+</head>
+<body>
+<div id="bar">
+	<span id="title">Meadowvale Dialogue Editor</span>
+	<button id="btnOpen">Open folder...</button>
+	<button id="btnReload" disabled title="Read the files again (throws away unsaved changes)">Reload</button>
+	<button id="btnSave" class="primary" disabled title="Save dialogue.txt / cutscenes.txt (Ctrl+S)">Saved</button>
+	<span class="sep"></span>
+	<input id="search" type="search" disabled placeholder="Find a word in any line, or a situation...">
+</div>
+<div id="main">
+	<div id="tree"></div>
+	<div id="editor"></div>
+	<div id="side">
+		<h3>How it looks on the 3DS</h3>
+		<div id="pvWrap"><canvas id="pv" width="400" height="240" title="Click for the next box"></canvas></div>
+		<div id="pvBar">
+			<button id="btnPrev" title="Previous box">&#9664;</button>
+			<button id="btnNext" title="Next box (or click the screen)">&#9654;</button>
+			<select id="pick" title="Which option a {this|that} choice shows">
+				<option value="step">{choices}: one at a time</option>
+				<option value="longest">{choices}: the longest</option>
+			</select>
+			<button id="btnRoll" title="Show the next option of each {this|that} choice">Next choice</button>
+			<span id="pvInfo"></span>
+		</div>
+		<div class="hint" style="margin-top:6px">A PC font stands in for the 3DS one, so line breaks are close but not exact. The background is a stand-in.</div>
+		<details id="cheatBox" open>
+			<summary><h3 style="display:inline">What you can type</h3></summary>
+			<div id="cheat"></div>
+		</details>
+		<h3>{Variables} <button id="btnVarsReset" style="padding:0 8px;font-size:11px;margin-left:6px">Reset</button></h3>
+		<div class="hint" style="margin-bottom:6px">Example values the game fills in. Change them to see how a line looks.</div>
+		<div id="vars"></div>
+		<h3>Problems <span id="probCount"></span> <span class="hint">(every line in both files)</span></h3>
+		<div id="problems"></div>
+		<p class="hint" id="usage"></p>
+	</div>
+</div>
+<div id="status">Open the meadowvale folder to start.</div>
+<div id="start">
+	<div class="card">
+		<h2>Meadowvale Dialogue Editor</h2>
+		<p>Change what the villagers say. Pick a villager (or Everyone, a festival, Gerald, the story), then a situation: meeting them,
+		chatting at each reputation level, selling, gifts, quests, festivals, cutscenes. Type the lines and see them in the 3DS text box.</p>
+		<p>It edits <b>romfs/dialogue.txt</b> and the spoken lines in <b>romfs/cutscenes.txt</b>, and leaves the rest of those files exactly as they are.</p>
+		<p>Click <b>Open folder...</b> and choose the <b>apps\meadowvale</b> folder. Chrome asks once whether the page may change files in it.</p>
+		<p id="reopenBox" style="display:none"><button id="btnReopen" class="primary">Open the last folder again</button></p>
+		<p id="noApi" class="w-bad" style="display:none">This browser can't open folders. Use Google Chrome or Microsoft Edge.</p>
+	</div>
+</div>
+<script src="project.js"></script>
+<script src="dialogue_editor.js"></script>
+</body>
+</html>

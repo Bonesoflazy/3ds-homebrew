@@ -37,7 +37,7 @@
 #  The grounds: stage x 30-34, y 32-33. Everyone usually gathers on the path at y 35.
 #  Lines starting with # are comments.
 #
-#  To watch a cutscene without waiting for a festival, double-click cutscene_viewer.bat (in the meadowvale
+#  To watch a cutscene without waiting for a festival, double-click cutscene_viewer.bat (in the tools
 #  folder). It plays any of these, replays by itself when you save this file, and points out mistakes.
 # ==================================================================================================
 
@@ -362,7 +362,7 @@ backdrop earthrise
 fade in
 wait 8
 say pip It's SO blue. Do you think anyone over there is looking at us?
-say mira Don't be silly. Nothing could live somewhere that wet.
+say mira Don't be silly. There's no way anything could live somewhere that wet.
 say wren I heard they keep their water on the outside.
 say tobin Hush now. Here comes the best part.
 backdrop eclipse

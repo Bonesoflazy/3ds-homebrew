@@ -4,7 +4,8 @@ A small farming and reputation game on citro2d. Toolchain, build pipeline, RSF r
 `CLAUDE.md` (`C:\Users\Jackson\3ds\CLAUDE.md`). This file is only about this app.
 
 - **Build:** `/c/devkitPro/msys2/usr/bin/bash.exe -lc "cd /c/Users/Jackson/3ds/apps/meadowvale && make cia"` → `meadowvale.3dsx` and
-  `meadowvale.cia` in this folder. The user can also double-click `build_cia.bat` (same command, then pauses; from a terminal: `./build_cia.bat nopause`). UniqueId **0xF9D41**, product code CTR-H-MDWV (never change it: installs would stop overwriting).
+  `meadowvale.cia` in this folder. The user can also double-click `build_cia.bat` (same command, then pauses; from a terminal: `./build_cia.bat nopause`).
+  The `.3dsx` depends on every file in `romfs/` (`ROMFS_DEPS` in the Makefile, added 2026-12-06), so text edits no longer ship stale in it. UniqueId **0xF9D41**, product code CTR-H-MDWV (never change it: installs would stop overwriting).
 - **Keep this file up to date** in the same change that alters behaviour, tuning, save format, file formats, art cells, the map or plans.
 
 ## Setting and story
@@ -83,7 +84,7 @@ A small farming and reputation game on citro2d. Toolchain, build pipeline, RSF r
 - **Time:** `DAY_LENGTH_SEC` = 10 real minutes per full cycle (5 min daytime 06:00–18:00, 5 min night).
 
 ## Content text files (user-editable; the user's preferred way to customise)
-- `romfs/dialogue.txt`: every line in the game. `[<npc>.<situation>]` sections, entries split by `---`, one line per text box so an
+- `romfs/dialogue.txt`: every line in the game. The user can edit it with the dialogue editor (see PC web tools). `[<npc>.<situation>]` sections, entries split by `---`, one line per text box so an
   entry can run several boxes, `{a|b}` random picks, `{item} {amount} {npc} {fav} {day} {credits} {rocks}` variables; a missing
   `<npc>.X` falls back to `default.X`. Item-specific gift lines: `[<npc>.gift.<item key>]`. A `{var}` must not sit inside a `{a|b}`
   choice (the parser doesn't nest).
@@ -132,6 +133,14 @@ A small farming and reputation game on citro2d. Toolchain, build pipeline, RSF r
 - `source/gfx.c`: sprite sheets, text helpers, UI skin, tile drawing (farm state, open gate and leased field are drawn from
   `SaveData`), and lighting. Lighting covers tiles only (night overlay plus lava glow). Characters are drawn **after** it with
   `lighting_actor_tint()`, so lava never draws over sprites.
+  **Lamps** (2026-12-06, the user asked for Minecraft-style light): every `T_LANTERN` map tile (`light_source()`) is light level
+  `LAMP_LEVEL` (5), one less on each tile next to a lit one (a flood fill, `light_update()`, redone only when the map changes).
+  Trees, walls, windows, doors, roofs, eaves, indoor walls and shelves (`light_blocks()`) get lit on their near side but stop it;
+  lava, fences and signs don't. `lighting_level_at()` gives 0..1, squared so the light fades fast at the edge. At night a lit tile's
+  darkness is cut by `LAMP_CUT` and it gets a white `LAMP_R/G/B/A` wash (white on purpose: no atmosphere on the Moon to colour light; the user makes their lights white); tiles change in whole-tile steps, like Minecraft. The
+  lantern itself is redrawn over the dark like lava. Each character's tint uses the light at their feet tile. If nothing on screen
+  is lit, it falls back to the single full-screen rectangle. To make something else a light, add its tile to `light_source()`
+  (and to the cutscene viewer's `lightGrid()`).
 - `source/save.c`: `sdmc:/3ds/meadowvale/worldN.sav`, a raw `SaveData` struct (33,920 bytes, mostly the `farm` grid) with magic and
   version. It writes a temp file and then renames it. **Gameplay saves run on a background thread** (`save_write_async()`), because
   a synchronous SD write froze the game for about a second whenever a text box closed or the autosave ran. The thread has
@@ -169,11 +178,15 @@ cell that differs from `maps/reference.txt` (the last approved layout). Once eve
 `sh maps/check_map.sh --approve`. (Retyping row 19 to add Gerald once erased part of the south field and the bottom house.)
 New maps must be added to the extract step in `maps/check_map.sh`.
 
-**PC web tools** live in `tools/` and are opened by `map_editor.bat` / `cutscene_viewer.bat` (Chrome, or Edge if Chrome is missing).
-`tools/project.js` is shared by both: it parses the game's source (below) and handles folder access, so neither keeps its own copy
-of the maps. Both use the same IndexedDB entry, so a folder chosen in one is remembered by the other.
+**PC web tools** live in `tools/`, each opened by a launcher next to it: `tools/map_editor.bat`, `tools/cutscene_viewer.bat`,
+`tools/dialogue_editor.bat` (the user wanted them all in tools/; each `PAGE` path is relative to the .bat's own folder). They open
+Chrome, or Edge if Chrome is missing. In every tool, "Open folder..." still means apps\meadowvale, not tools. `tools/project.js` is shared by all three: it parses the game's source (below) and handles folder
+access, so no tool keeps its own copy of the maps. Its second half (`Object.assign(MVP, ...)`) holds the game-text helpers that the
+viewer and the dialogue editor share: festivals.txt/cutscenes.txt parsers, `expandVars` (talk_expand), `wrapText`/`textWidth`
+(the PC stand-in for the 3DS font), `drawPanel` (draw_panel's 9-slice) and `parseUiColors`. All three use the same IndexedDB
+entry, so a folder chosen in one is remembered by the others.
 
-**PC map editor** (for the user): `map_editor.bat` opens `tools/map_editor.html`. "Open folder..." picks this folder
+**PC map editor** (for the user): `tools/map_editor.bat` opens `tools/map_editor.html`. "Open folder..." picks this folder
 through the File System Access API, which works in Edge and Chrome but not Firefox; the folder is remembered in IndexedDB.
 - It **parses everything from the source**, keeping no copy of its own: legends from the comments above `map_rows`/`home_rows`,
   char→tile from `map_tile_in()`/`home_tile()`, object backgrounds from `map_base_tile()`, solidity from `map_solid()`, sizes,
@@ -194,7 +207,7 @@ through the File System Access API, which works in Edge and Chrome but not Firef
   (`window.ME_TEST = true`, then `project.js` and `map_editor.js` by absolute path) and drive it with headless Chrome or Edge
   (`--headless=new --dump-dom` / `--screenshot`). A resized 70×36 / 14×9 map was compiled into the game to confirm it builds.
 
-**Cutscene viewer** (for the user, and for Claude when writing cutscenes): `cutscene_viewer.bat` opens `tools/cutscene_viewer.html`.
+**Cutscene viewer** (for the user, and for Claude when writing cutscenes): `tools/cutscene_viewer.bat` opens `tools/cutscene_viewer.html`.
 It plays any cutscene from cutscenes.txt as the game would: the festival grounds at the festival's finale time (night lighting
 included), villagers at that festival's `spot`s and `prop`s, walking, text boxes, fades, effects and backdrops on both screens.
 - **Controls:** pick a cutscene, then use Restart, Pause, Step (one frame), speed and Auto-advance. Space or a click is A. Clicking a
@@ -214,12 +227,53 @@ included), villagers at that festival's `spot`s and `prop`s, walking, text boxes
   more than the 3 rows the text box has. The text uses a PC font, so line breaks are close to the 3DS but not exact.
 - **It copies play.c's cutscene code** (`cutscene_update`, the dialogue box, `draw_effects`, `backdrop_*`, lighting) in
   `tools/cutscene_viewer.js`. Change both together. It reads the numbers from the source: `TEXT_SPEED`, `BOX_TEXT_*`, `STEP_DIST`,
-  `CS_WALK_SPEED`, `BD_*` and `bd_path` (play.c), `GLOW_*`/`NIGHT_*`/`UI_*` and the `grid_cell(cutscene_sheet, ...)` positions
+  `CS_WALK_SPEED`, `BD_*` and `bd_path` (play.c), `GLOW_*`/`NIGHT_*`/`LAMP_*`/`UI_*` and the `grid_cell(cutscene_sheet, ...)` positions
   (gfx.c). A new backdrop or effect needs adding in both places. It only shows the world map (no house or Earth yet).
 - **Testing it / previewing a cutscene without a browser window:** build a page that sets `window.MV_FILES` (each file's text, and
   data URLs for the PNGs) before `project.js` and `cutscene_viewer.js`. The page then opens those files, takes
   `?scene=<name>&at=<command index>&frames=<n>`, draws that moment and sets the title to "ready". Take a screenshot with headless
   Chrome (`--screenshot=C:/full/path.png`: forward slashes; a path with escaped backslashes silently wrote nothing).
+  The dialogue editor works the same way with `dialogue_editor.js`: it takes `?slot=<section name, or scene:<name>>&entry=&box=`
+  (or `&say=<n>`), sets the title to "ready", and saves into memory instead of disk; `DE` exposes the parse/serialize functions.
+
+**Dialogue editor** (for the user): `tools/dialogue_editor.bat` opens `tools/dialogue_editor.html`. It edits `romfs/dialogue.txt` and the
+words of the `say` lines in `romfs/cutscenes.txt`.
+- **The tree** on the left: each villager → Meeting / Chatting (by reputation tier, night, tired) / Selling / Gifts (love, like,
+  neutral, hate, already, per-item reactions, "+ React to one item...") / Quests and special moments (Pip's rocks, Wren's first
+  fish) / Festivals (each festival's situations for that villager) / Cutscenes (scenes they speak in). Then Everyone (the
+  `[default.*]` lines), Festivals (per festival: narration, what everyone says, each villager, props, finale cutscenes; plus the
+  shared `[festival.*]` lines), Gerald and the rocks, Story and your house, and **Other** for sections the game never looks up.
+  A filled dot means the situation has lines of its own. A hollow dot means it borrows the fallback, and the page offers to "Write
+  lines just for X". `!` marks problems. The search box matches situation names and the text of every line.
+- **Which situation reads which section** is copied from play.c in `buildTree()` (npc_say → `[<villager>.X]` then
+  `[default.X]`; festival lines → `[<fest>.X.<villager>]`, `[<fest>.X]`, `[festival.X]`; props → `[<fest>.prop.<name>]`). The help
+  text quotes the reputation numbers from tuning.txt and the gift lists from gifts.txt. **When play.c gets a new dialogue
+  situation, add it to `VS`/`GROUPS`/`FW` in dialogue_editor.js**, or the new section will be listed under Other.
+- **Editing:** each version is a text area, one line per text box, with an optional note (saved as a `# ` comment above it).
+  Versions can be added, copied, moved and deleted. A section can be removed to fall back to the shared lines.
+- **Preview:** the top screen with the real `ui.png` box and name tag, the speaker's sprite, `{variables}` filled from editable
+  example values, and `{a|b}` choices stepped one at a time or shown at their longest. `festival.swap` shows as a notification.
+- **What you can type** (right panel): a table of `{one|two|three}`, new line = new box, versions and notes, then every
+  `{variable}` with what it means, split into the ones that work in the chosen situation and the rest (folded away). Clicking one,
+  or Insert, types it at the cursor in the line you were last in.
+- **Which `{variables}` each situation gets** is copied from play.c in `villagerVars`/`festVars`/`sceneVars`: npc_say sets
+  `npc fav day credits rocks`; selling adds `amount item` (the plural, or "everything"); gifts add `item`; festival lines get
+  `festival opens finale host score` (+ `npc` when a villager says it, `item total` for hunts, `entry` for judging); finales add
+  `winner best place prize` or the vote counts; gift swaps get `giver receiver item`; story, house, Gerald and rock lines get none.
+  **Variables are never cleared in the game**: one used where it isn't set shows its last value (or stays as typed), so the checks
+  warn about that too. Update these functions if play.c starts setting variables somewhere new.
+- **Checks** (every line in both files): lines starting with `#` or `[`, `---` inside a version, `{variables}` the game never
+  fills in (taken from every `talk_var("...")` in play.c and content.c) or doesn't fill in for that situation, a `{var}` inside a `{choice}`, more than 3 rows in the
+  box (2 for notifications), over 511 characters, more than `MAX_BOXES` boxes, extra lines where only the first is used, duplicate
+  sections, `gift.<key>` for an item that doesn't exist, and content.c's `MAX_SECTIONS`/`MAX_ENTRIES`/`MAX_LINES`.
+- **Saving** (Ctrl+S) rewrites only the sections you changed. Untouched sections, comments and banners stay byte for byte, and the
+  BOM and line endings are kept. A new section goes after the last one with the same prefix (`[mira.sell]` after Mira's last
+  section, ahead of the next banner). Before writing, it checks the files weren't changed by another program since it read them,
+  and it reads each file back after saving. When nothing is unsaved, outside edits are picked up by themselves (it checks every 1.5 s).
+- Tested headlessly: both files round-trip byte for byte; editing one line changes only that line and keeps the
+  `# Gerald for Elder` notes; adding then removing a section gives back the original file; removing a section takes its comment
+  with it; a cutscene edit changes one line; save through the page writes the typed text. A deliberately broken section showed
+  every expected warning.
 
 ## Art
 - **The user hand-edits these PNGs**, so don't run `art/make_art.ps1`, which overwrites them. `art/add_farm_tiles.ps1`,

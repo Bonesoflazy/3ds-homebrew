@@ -2148,16 +2148,19 @@ static void draw_world_top(void)
 		draw_icon(ICON_CURSOR, target.tx * TILE * SCALE - camx, target.ty * TILE * SCALE - camy, SCALE, &pulse);
 	}
 
-	// Draw characters back-to-front (by feet y) so whoever is lower on screen overlaps the other
-	C2D_ImageTint tint;
-	const C2D_ImageTint* tp = lighting_actor_tint(st.minutes, light, &tint) ? &tint : NULL;
+	// Draw characters back-to-front (by feet y) so whoever is lower on screen overlaps the other, each lit for where they stand
 	const Actor* order[MAX_NPCS + 1];
 	int n = 0;
 	order[n++] = &player;
 	if (outdoors()) for (int i = 0; i < num_npcs; i++) if (npc_present(i)) order[n++] = &npcs[i].a;
 	for (int i = 1; i < n; i++)
 		for (int j = i; j > 0 && order[j]->y < order[j - 1]->y; j--) { const Actor* t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
-	for (int i = 0; i < n; i++) draw_actor(order[i], camx, camy, tp);
+	for (int i = 0; i < n; i++) {
+		int tx, ty;
+		feet_tile(order[i], &tx, &ty);
+		C2D_ImageTint tint;
+		draw_actor(order[i], camx, camy, lighting_actor_tint(st.minutes, light, lighting_level_at(tx, ty), &tint) ? &tint : NULL);
+	}
 	if (outdoors() && st.story == STORY_NEED_ELDER && !dlg.active && num_npcs > ELDER_INDEX) {
 		const Actor* e = &npcs[ELDER_INDEX].a;
 		float ex = e->x * SCALE - camx + TILE, ey = e->y * SCALE - camy - 14 + sinf(frame * 0.12f) * 3;

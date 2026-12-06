@@ -272,6 +272,72 @@ float night_amount(float minutes)
 #define NIGHT_B 52
 #define NIGHT_A 165
 
+// ------------------------------------------------------------------------------------------------
+// Lamps: light levels like Minecraft's. A lantern is level LAMP_LEVEL on its own tile and one less on each tile next to a
+// lit one, so the light spreads out in steps and is gone LAMP_LEVEL tiles away. Trees, walls and roofs catch the light on
+// their near side but stop it (lava, fences and signs don't). At night a lit tile loses part of the darkness and gets a
+// soft white wash (white on purpose: there's no air on the Moon to tint the light), and characters standing in the light
+// are lit too (lighting_actor_tint). The levels only depend on the map,
+// so they're worked out again only when the map changes.
+// ------------------------------------------------------------------------------------------------
+#define LAMP_LEVEL  5       // a lantern's light level: it reaches LAMP_LEVEL - 1 tiles away
+#define LAMP_CUT    0.8f    // at full light, how much of the night's darkness goes away
+#define LAMP_R      255     // the white wash on lit tiles (the Moon has no atmosphere to colour the light)...
+#define LAMP_G      255
+#define LAMP_B      255
+#define LAMP_A      60      // ...and how strong it is at full light (out of 255, times how dark it is)
+
+static u8   light_level[SAVE_MAX_MAP_H][SAVE_MAX_MAP_W];
+static int  light_for = -1, light_w, light_h;   // the map the levels were worked out for
+static bool light_any;
+
+static bool light_source(int tile) { return tile == T_LANTERN; }
+static bool light_blocks(int tile)
+{
+	switch (tile) {
+	case T_TREE: case T_WALL: case T_WINDOW: case T_DOOR: case T_ROOF: case T_EAVE: case T_IWALL: case T_SHELF:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void light_update(void)
+{
+	int m = map_current(), w = map_w(), h = map_h();
+	if (m == light_for && w == light_w && h == light_h) return;
+	light_for = m; light_w = w; light_h = h; light_any = false;
+	memset(light_level, 0, sizeof(light_level));
+	static s16 qx[SAVE_MAX_MAP_W * SAVE_MAX_MAP_H], qy[SAVE_MAX_MAP_W * SAVE_MAX_MAP_H];
+	int head = 0, tail = 0;
+	for (int y = 0; y < h; y++)
+		for (int x = 0; x < w; x++)
+			if (light_source(map_tile(x, y))) { light_level[y][x] = LAMP_LEVEL; qx[tail] = x; qy[tail++] = y; light_any = true; }
+	// Spread outwards one step at a time (all lamps start at the same level, so the first level a tile gets is its highest)
+	static const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
+	while (head < tail) {
+		int x = qx[head], y = qy[head], lv = light_level[y][x] - 1;
+		head++;
+		if (lv <= 0) continue;
+		for (int d = 0; d < 4; d++) {
+			int nx = x + dx[d], ny = y + dy[d];
+			if (nx < 0 || ny < 0 || nx >= w || ny >= h || light_level[ny][nx] >= lv) continue;
+			light_level[ny][nx] = (u8)lv;
+			if (!light_blocks(map_tile(nx, ny))) { qx[tail] = nx; qy[tail++] = ny; }
+		}
+	}
+}
+
+// How lit a tile of the current map is by lamps: 0 (not at all) to 1 (a lantern's own tile). Squared, so the light is
+// strong near the lamp and fades out quickly towards the edge of its reach (like Minecraft's brightness curve).
+float lighting_level_at(int tx, int ty)
+{
+	light_update();
+	if (tx < 0 || ty < 0 || tx >= light_w || ty >= light_h) return 0;
+	float f = light_level[ty][tx] / (float)LAMP_LEVEL;
+	return f * f;
+}
+
 void draw_lighting(int camx, int camy, int frame, float minutes, float strength)
 {
 	float n = night_amount(minutes) * strength;
@@ -280,30 +346,60 @@ void draw_lighting(int camx, int camy, int frame, float minutes, float strength)
 		C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(GLOW_R, GLOW_G, GLOW_B, (u8)(GLOW_A * sunset_glow)));
 	if (n <= 0.01f) return;
 
-	C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(NIGHT_R, NIGHT_G, NIGHT_B, (u8)(NIGHT_A * n)));
-
-	// Lava glows through the dark: draw it again on top, fading in with the night
-	C2D_ImageTint glow;
-	C2D_AlphaImageTint(&glow, 0.8f * n);
 	const int ts = TILE * SCALE;
+	int x0 = first_tile(camx), x1 = last_tile(camx, TOP_W), y0 = first_tile(camy), y1 = last_tile(camy, TOP_H);
+	bool lamps = false;
+	light_update();
+	if (light_any)
+		for (int ty = y0; ty <= y1 && !lamps; ty++)
+			for (int tx = x0; tx <= x1 && !lamps; tx++) lamps = lighting_level_at(tx, ty) > 0;
+	if (!lamps) {
+		C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(NIGHT_R, NIGHT_G, NIGHT_B, (u8)(NIGHT_A * n)));
+	} else {   // the night tile by tile, thinner where lamps reach, with their warm wash on top
+		for (int ty = y0; ty <= y1; ty++)
+			for (int tx = x0; tx <= x1; tx++) {
+				float lit = lighting_level_at(tx, ty);
+				float x = tx * ts - camx, y = ty * ts - camy;
+				C2D_DrawRectSolid(x, y, 0, ts, ts, C2D_Color32(NIGHT_R, NIGHT_G, NIGHT_B, (u8)(NIGHT_A * n * (1 - LAMP_CUT * lit))));
+				if (lit > 0) C2D_DrawRectSolid(x, y, 0, ts, ts, C2D_Color32(LAMP_R, LAMP_G, LAMP_B, (u8)(LAMP_A * n * lit)));
+			}
+	}
+
+	// Lava and the lanterns themselves glow through the dark: draw them again on top, fading in with the night
+	C2D_ImageTint glow, lamp;
+	C2D_AlphaImageTint(&glow, 0.8f * n);
+	C2D_AlphaImageTint(&lamp, 0.9f * n);
 	bool lava_alt = (frame / 40) % 2;
-	for (int ty = first_tile(camy); ty <= last_tile(camy, TOP_H); ty++)
-		for (int tx = first_tile(camx); tx <= last_tile(camx, TOP_W); tx++)
-			if (is_lava(map_tile(tx, ty)))
+	for (int ty = y0; ty <= y1; ty++)
+		for (int tx = x0; tx <= x1; tx++) {
+			int t = map_tile(tx, ty);
+			if (is_lava(t))
 				C2D_DrawImageAt(tile_img[lava_alt ? T_LAVA1 : T_LAVA0], tx * ts - camx, ty * ts - camy, 0, &glow, SCALE, SCALE);
+			else if (light_source(t))
+				C2D_DrawImageAt(tile_img[t], tx * ts - camx, ty * ts - camy, 0, &lamp, SCALE, SCALE);
+		}
 }
 
-// The same two overlays as draw_lighting, combined into one tint colour for sprites.
-bool lighting_actor_tint(float minutes, float strength, C2D_ImageTint* out)
+// The same overlays as draw_lighting, combined into one tint colour for a sprite standing where lamps give it light
+// `lit` (lighting_level_at its feet): sunset glow, then the night (thinner in lamplight), then the lamps' warm wash.
+bool lighting_actor_tint(float minutes, float strength, float lit, C2D_ImageTint* out)
 {
-	float n  = night_amount(minutes) * strength;
-	float a1 = GLOW_A / 255.0f * 4 * n * (1 - n);   // sunset glow, applied first
-	float a2 = NIGHT_A / 255.0f * n;                // night, applied on top
-	float blend = 1 - (1 - a1) * (1 - a2);
+	float n = night_amount(minutes) * strength;
+	const float layer[3][4] = {
+		{ GLOW_R, GLOW_G, GLOW_B, GLOW_A / 255.0f * 4 * n * (1 - n) },
+		{ NIGHT_R, NIGHT_G, NIGHT_B, NIGHT_A / 255.0f * n * (1 - LAMP_CUT * lit) },
+		{ LAMP_R, LAMP_G, LAMP_B, LAMP_A / 255.0f * n * lit },
+	};
+	float pr = 0, pg = 0, pb = 0, blend = 0;   // colour times coverage, so each layer just goes on top
+	for (int i = 0; i < 3; i++) {
+		float a = layer[i][3];
+		pr = pr * (1 - a) + layer[i][0] * a;
+		pg = pg * (1 - a) + layer[i][1] * a;
+		pb = pb * (1 - a) + layer[i][2] * a;
+		blend = 1 - (1 - blend) * (1 - a);
+	}
 	if (blend < 0.01f) return false;
-	float w1 = a1 * (1 - a2) / blend, w2 = a2 / blend;
-	u8 r = (u8)(GLOW_R * w1 + NIGHT_R * w2), g = (u8)(GLOW_G * w1 + NIGHT_G * w2), b = (u8)(GLOW_B * w1 + NIGHT_B * w2);
-	C2D_PlainImageTint(out, C2D_Color32(r, g, b, 255), blend);
+	C2D_PlainImageTint(out, C2D_Color32((u8)(pr / blend), (u8)(pg / blend), (u8)(pb / blend), 255), blend);
 	return true;
 }
 

@@ -304,3 +304,215 @@ function loadImage(url) {
 return { DIRS, need, stripComments, parseDefine, parseTileEnum, funcBody, parseCases, parseNpcs, parseReference, formatReference,
          parseProject, writeMapC, writeGameH, resizeRows, cUnescape, cEscape, dirProvider, idb, loadImage };
 })();
+
+// ================================================================================================
+// Game text shared by the cutscene viewer and the dialogue editor: the romfs/*.txt parsers, {variables},
+// and the text box (the 3DS system font is stood in for by a PC font).
+// ================================================================================================
+Object.assign(MVP, (() => {
+const { need } = MVP;
+const WHO_PLAYER = -1, WHO_NARRATOR = -2, WHO_CAMERA_PLAYER = -3;
+const DIR_DOWN = 0, DIR_LEFT = 1, DIR_RIGHT = 2, DIR_UP = 3;
+const DIR_NAMES = { down: DIR_DOWN, left: DIR_LEFT, right: DIR_RIGHT, up: DIR_UP };
+const FX = { none: 0, confetti: 1, sparkle: 2 };
+const BD = { none: 0, earthrise: 1, eclipse: 2 };
+const FONT = '"Segoe UI", Arial, sans-serif', FONT_PX = 24, LINE_PX = 30;   // the 3DS system font at scale 1, roughly
+
+function defNum(src, name, file) {
+	const m = src.match(new RegExp('#define\\s+' + name + '\\s+\\(?\\s*(-?[\\d.]+)f?'));
+	need(m, `${file}: can't find #define ${name}`);
+	return parseFloat(m[1]);
+}
+
+// "[section]" + "key = value" (# comments). Repeated keys (spot, prop) are kept in order.
+function parseIni(text) {
+	const out = [];
+	let cur = null;
+	text.replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
+		const s = raw.replace(/#.*/, '').trim();
+		if (!s) return;
+		const sec = s.match(/^\[([^\]]+)\]/);
+		if (sec) { cur = { key: sec[1].trim(), line: i + 1, vals: {} }; out.push(cur); return; }
+		const kv = s.match(/^([A-Za-z_]+)\s*=\s*(.*)$/);
+		if (kv && cur) (cur.vals[kv[1].toLowerCase()] = cur.vals[kv[1].toLowerCase()] || []).push(kv[2].trim());
+	});
+	return out;
+}
+const iniOne = (sec, k, d) => sec.vals[k] ? sec.vals[k][sec.vals[k].length - 1] : d;
+const clockMin = v => { const m = /^(\d+):(\d+)$/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const formatClock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.floor(m) % 60).padStart(2, '0')}`;
+const npcIndex = (npcs, key) => npcs.findIndex(n => n.key.toLowerCase() === String(key).toLowerCase());
+
+function parseFestivals(text, npcs) {
+	return parseIni(text).map(s => {
+		const f = {
+			key: s.key, name: iniOne(s, 'name', s.key), host: npcIndex(npcs, iniOne(s, 'host', '')),
+			opens: clockMin(iniOne(s, 'opens', '9:00')) ?? 540, finale: clockMin(iniOne(s, 'finale', '15:00')) ?? 900,
+			activity: iniOne(s, 'activity', 'none').toLowerCase(), huntItem: iniOne(s, 'hunt_item', ''), huntCount: +iniOne(s, 'hunt_count', '0'),
+			prize: iniOne(s, 'prize', '0 0 0').split(/\s+/).map(Number), votes: iniOne(s, 'votes', '0 0').split(/\s+/).map(Number),
+			rivals: iniOne(s, 'rivals', '').split(/\s+/).filter(Boolean), gerald: /^(yes|true|1)$/i.test(iniOne(s, 'gerald', 'no')),
+			spots: new Map(), props: [],
+		};
+		for (const v of s.vals.spot || []) { const [who, x, y] = v.split(/\s+/); const n = npcIndex(npcs, who); if (n >= 0) f.spots.set(n, { x: +x, y: +y }); }
+		for (const v of s.vals.prop || []) { const [name, tile, x, y] = v.split(/\s+/); f.props.push({ name, tile: +tile, x: +x, y: +y }); }
+		return f;
+	});
+}
+
+// cutscenes.txt, parsed the way festival.c does (same commands, same warnings)
+function parseCutscenes(text, npcs) {
+	const scripts = [], warnings = [];
+	const warn = (line, msg) => warnings.push({ line, msg });
+	const who = w => {
+		const l = w.toLowerCase();
+		if (l === 'player' || l === 'you') return { who: WHO_PLAYER, bad: false };
+		const n = npcIndex(npcs, l);
+		return n >= 0 ? { who: n, bad: false } : { who: WHO_NARRATOR, bad: true };
+	};
+	let cur = null;
+	text.replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
+		const line = i + 1, s = raw.replace(/^[ \t]+/, '');
+		if (!s.trim() || s[0] === '#') return;
+		if (s[0] === '[') {
+			const close = s.indexOf(']');
+			if (close < 0) { warn(line, 'missing ] in section name'); return; }
+			cur = { name: s.slice(1, close).trim(), line, cmds: [] };
+			scripts.push(cur);
+			return;
+		}
+		if (!cur) { warn(line, 'command before the first [section]'); return; }
+		const m = s.match(/^(\S+)(?:[ \t]+(\S+))?[ \t]*(.*)$/);
+		const op = m[1].toLowerCase(), w = m[2], rest = m[3] || '';
+		if (!w) { warn(line, `'${m[1]}' needs more`); return; }
+		const words = rest.split(/[ \t]+/).filter(Boolean);
+		const c = { op, who: 0, other: 0, a: 0, b: 0, nowait: false, text: null, speaker: null, line, src: s.trimEnd() };
+		if (op === 'say') {
+			c.text = rest;
+			if (!c.text) { warn(line, 'say needs: who text'); return; }
+			if (w.toLowerCase() !== 'narrator') {
+				const r = who(w);
+				c.speaker = r.who === WHO_PLAYER ? 'You' : !r.bad ? npcs[r.who].name : w[0].toUpperCase() + w.slice(1);
+			}
+		} else if (op === 'walk' || op === 'place') {
+			const r = who(w);
+			if (r.bad || words.length < 2) { warn(line, `${op} needs: player-or-villager x y`); return; }
+			Object.assign(c, { who: r.who, a: parseInt(words[0], 10) || 0, b: parseInt(words[1], 10) || 0, nowait: (words[2] || '').toLowerCase() === 'nowait' });
+		} else if (op === 'face') {
+			const r = who(w);
+			if (r.bad || !words[0]) { warn(line, 'face needs: who direction (or who to face)'); return; }
+			c.who = r.who;
+			const d = DIR_NAMES[words[0].toLowerCase()];
+			if (d !== undefined) { c.a = d; c.other = -100; }
+			else {
+				const t = who(words[0]);
+				if (t.bad) { warn(line, `face: '${words[0]}' isn't a direction or someone to face`); return; }
+				c.other = t.who;
+			}
+		} else if (op === 'wait') {
+			c.a = Math.trunc((parseFloat(w) || 0) * 60);
+		} else if (op === 'effect') {
+			const k = w.toLowerCase();
+			if (k === 'earthrise') { warn(line, 'Earthrise is a backdrop now: backdrop earthrise'); return; }
+			if (!(k in FX)) { warn(line, 'effect must be confetti, sparkle or none'); return; }
+			c.other = FX[k];
+		} else if (op === 'backdrop') {
+			const k = w.toLowerCase();
+			if (!(k in BD)) { warn(line, 'backdrop must be earthrise, eclipse or none'); return; }
+			c.other = BD[k];
+		} else if (op === 'camera') {
+			if (w.toLowerCase() === 'player') c.other = WHO_CAMERA_PLAYER;
+			else {
+				if (!words[0]) { warn(line, 'camera needs: x y  (or: camera player)'); return; }
+				c.a = parseInt(w, 10) || 0; c.b = parseInt(words[0], 10) || 0;
+			}
+		} else if (op === 'fade') {
+			const k = w.toLowerCase();
+			if (k !== 'out' && k !== 'in') { warn(line, 'fade must be out or in'); return; }
+			c.other = k === 'out' ? 1 : 0;
+		} else {
+			warn(line, `unknown command '${m[1]}'`);
+			return;
+		}
+		cur.cmds.push(c);
+	});
+	return { scripts: scripts.filter(s => s.cmds.length), warnings };
+}
+
+// talk_expand from content.c: {a|b|c} picks one option, {name} is a variable, anything else stays as typed.
+// pick: 'random' (like the game), 'first', 'longest' (the worst case, for checking a line fits), or a number n
+// (choice k of a line takes option n + k, so counting n up steps through the options).
+function expandVars(s, vars, pick) {
+	let out = '', i = 0, nth = 0;
+	while (i < s.length) {
+		const close = s[i] === '{' ? s.indexOf('}', i) : -1;
+		if (close < 0) { out += s[i++]; continue; }
+		const inner = s.slice(i + 1, close);
+		let rep = null;
+		if (inner.includes('|')) {
+			const o = inner.split('|');
+			rep = pick === 'first' ? o[0] : pick === 'longest' ? o.reduce((a, b) => b.length > a.length ? b : a)
+			    : typeof pick === 'number' ? o[(pick + nth++) % o.length] : o[Math.floor(Math.random() * o.length)];
+		}
+		else { const k = Object.keys(vars).find(k => k.toLowerCase() === inner.toLowerCase()); if (k !== undefined) rep = vars[k]; }
+		if (rep === null) { out += s[i++]; continue; }
+		out += rep;
+		i = close + 1;
+	}
+	return out;
+}
+
+// ================================================================================================
+// Text (a PC font standing in for the 3DS system font)
+// ================================================================================================
+let measureCtx = null;
+function textWidth(s, scale) {
+	measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+	measureCtx.font = `${FONT_PX * scale}px ${FONT}`; return measureCtx.measureText(s).width; }
+// wrap_text from play.c: words go on the line until it would be wider than width
+function wrapText(s, scale, width) {
+	const out = [];
+	for (const para of s.split('\n')) {
+		let line = '';
+		for (const word of para.split(' ').filter(w => w !== '')) {
+			const trial = line ? line + ' ' + word : word;
+			if (line && textWidth(trial, scale) > width) { out.push(line); line = word; } else line = trial;
+		}
+		out.push(line);
+	}
+	return out.join('\n');
+}
+function drawText(ctx, s, x, y, scale, rgba, align) {
+	ctx.font = `${FONT_PX * scale}px ${FONT}`; ctx.textBaseline = 'top'; ctx.textAlign = align || 'left';
+	ctx.fillStyle = css(rgba);
+	s.split('\n').forEach((l, i) => ctx.fillText(l, x, y + i * LINE_PX * scale));
+}
+const css = c => `rgba(${c[0]},${c[1]},${c[2]},${(c[3] ?? 255) / 255})`;
+
+// draw_panel from gfx.c: a 9-slice box from ui.png cell p (cell px square, corner px fixed, drawn at uiScale)
+function drawPanel(ctx, ui, p, x, y, w, h, cell = 16, corner = 4, uiScale = 2) {
+	const C = corner, per = Math.floor(ui.width / cell);
+	let s = uiScale;
+	if (w < 2 * C * s || h < 2 * C * s) s = 1;
+	const cw = Math.min(C * s, w / 2), ch = Math.min(C * s, h / 2);
+	const px = (p % per) * cell, py = Math.floor(p / per) * cell, m = cell - 2 * C;
+	const sxs = [0, C, cell - C], sws = [C, m, C];
+	const dxs = [x, x + cw, x + w - cw], dws = [cw, w - 2 * cw, cw];
+	const dys = [y, y + ch, y + h - ch], dhs = [ch, h - 2 * ch, ch];
+	for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++)
+		if (dws[k] > 0 && dhs[r] > 0) ctx.drawImage(ui, px + sxs[k], py + sxs[r], sws[k], sws[r], dxs[k], dys[r], dws[k], dhs[r]);
+}
+
+// romfs/ui_colors.txt ("name = R G B [A]"), over gfx.c's defaults
+function parseUiColors(text) {
+	const col = { box_text: [34, 28, 40, 255], name_text: [34, 28, 40, 255], bottom_bg: [36, 40, 56, 255], hud_dim: [170, 190, 170, 255] };
+	for (const raw of (text || '').split(/\r?\n/)) {
+		const m = raw.replace(/#.*/, '').match(/^\s*([a-z_]+)\s*=\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+(\d+))?/);
+		if (m) col[m[1]] = [+m[2], +m[3], +m[4], m[5] === undefined ? 255 : +m[5]];
+	}
+	return col;
+}
+
+return { WHO_PLAYER, WHO_NARRATOR, WHO_CAMERA_PLAYER, DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP, DIR_NAMES, FX, BD, FONT, FONT_PX, LINE_PX,
+         defNum, parseIni, iniOne, clockMin, formatClock, npcIndex, parseFestivals, parseCutscenes, expandVars, textWidth, wrapText,
+         drawText, css, drawPanel, parseUiColors };
+})());

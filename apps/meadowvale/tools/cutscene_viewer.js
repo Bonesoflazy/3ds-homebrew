@@ -14,136 +14,13 @@ const CV = (() => {
 const { need, parseProject, dirProvider, idb, loadImage } = MVP;
 const $ = id => document.getElementById(id);
 
-const WHO_PLAYER = -1, WHO_NARRATOR = -2, WHO_CAMERA_PLAYER = -3;
-const DIR_DOWN = 0, DIR_LEFT = 1, DIR_RIGHT = 2, DIR_UP = 3;
-const DIR_NAMES = { down: DIR_DOWN, left: DIR_LEFT, right: DIR_RIGHT, up: DIR_UP };
-const FX = { none: 0, confetti: 1, sparkle: 2 };
-const BD = { none: 0, earthrise: 1, eclipse: 2 };
-const FONT = '"Segoe UI", Arial, sans-serif', FONT_PX = 24, LINE_PX = 30;   // the 3DS system font at scale 1, roughly
+const { WHO_PLAYER, WHO_NARRATOR, WHO_CAMERA_PLAYER, DIR_DOWN, DIR_LEFT, DIR_RIGHT, DIR_UP, FX, BD, defNum, parseIni, iniOne,
+        clockMin, formatClock, npcIndex, parseFestivals, parseCutscenes, css, textWidth, drawText, parseUiColors } = MVP;
+const wrap = MVP.wrapText, expand = (s, vars) => MVP.expandVars(s, vars, 'random');
 
 // ================================================================================================
 // Reading the game
 // ================================================================================================
-function defNum(src, name, file) {
-	const m = src.match(new RegExp('#define\\s+' + name + '\\s+\\(?\\s*(-?[\\d.]+)f?'));
-	need(m, `${file}: can't find #define ${name}`);
-	return parseFloat(m[1]);
-}
-
-// "[section]" + "key = value" (# comments). Repeated keys (spot, prop) are kept in order.
-function parseIni(text) {
-	const out = [];
-	let cur = null;
-	text.replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
-		const s = raw.replace(/#.*/, '').trim();
-		if (!s) return;
-		const sec = s.match(/^\[([^\]]+)\]/);
-		if (sec) { cur = { key: sec[1].trim(), line: i + 1, vals: {} }; out.push(cur); return; }
-		const kv = s.match(/^([A-Za-z_]+)\s*=\s*(.*)$/);
-		if (kv && cur) (cur.vals[kv[1].toLowerCase()] = cur.vals[kv[1].toLowerCase()] || []).push(kv[2].trim());
-	});
-	return out;
-}
-const iniOne = (sec, k, d) => sec.vals[k] ? sec.vals[k][sec.vals[k].length - 1] : d;
-const clockMin = v => { const m = /^(\d+):(\d+)$/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
-const formatClock = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.floor(m) % 60).padStart(2, '0')}`;
-const npcIndex = (npcs, key) => npcs.findIndex(n => n.key.toLowerCase() === String(key).toLowerCase());
-
-function parseFestivals(text, npcs) {
-	return parseIni(text).map(s => {
-		const f = {
-			key: s.key, name: iniOne(s, 'name', s.key), host: npcIndex(npcs, iniOne(s, 'host', '')),
-			opens: clockMin(iniOne(s, 'opens', '9:00')) ?? 540, finale: clockMin(iniOne(s, 'finale', '15:00')) ?? 900,
-			activity: iniOne(s, 'activity', 'none').toLowerCase(), huntItem: iniOne(s, 'hunt_item', ''), huntCount: +iniOne(s, 'hunt_count', '0'),
-			prize: iniOne(s, 'prize', '0 0 0').split(/\s+/).map(Number), votes: iniOne(s, 'votes', '0 0').split(/\s+/).map(Number),
-			rivals: iniOne(s, 'rivals', '').split(/\s+/).filter(Boolean), gerald: /^(yes|true|1)$/i.test(iniOne(s, 'gerald', 'no')),
-			spots: new Map(), props: [],
-		};
-		for (const v of s.vals.spot || []) { const [who, x, y] = v.split(/\s+/); const n = npcIndex(npcs, who); if (n >= 0) f.spots.set(n, { x: +x, y: +y }); }
-		for (const v of s.vals.prop || []) { const [name, tile, x, y] = v.split(/\s+/); f.props.push({ name, tile: +tile, x: +x, y: +y }); }
-		return f;
-	});
-}
-
-// cutscenes.txt, parsed the way festival.c does (same commands, same warnings)
-function parseCutscenes(text, npcs) {
-	const scripts = [], warnings = [];
-	const warn = (line, msg) => warnings.push({ line, msg });
-	const who = w => {
-		const l = w.toLowerCase();
-		if (l === 'player' || l === 'you') return { who: WHO_PLAYER, bad: false };
-		const n = npcIndex(npcs, l);
-		return n >= 0 ? { who: n, bad: false } : { who: WHO_NARRATOR, bad: true };
-	};
-	let cur = null;
-	text.replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
-		const line = i + 1, s = raw.replace(/^[ \t]+/, '');
-		if (!s.trim() || s[0] === '#') return;
-		if (s[0] === '[') {
-			const close = s.indexOf(']');
-			if (close < 0) { warn(line, 'missing ] in section name'); return; }
-			cur = { name: s.slice(1, close).trim(), line, cmds: [] };
-			scripts.push(cur);
-			return;
-		}
-		if (!cur) { warn(line, 'command before the first [section]'); return; }
-		const m = s.match(/^(\S+)(?:[ \t]+(\S+))?[ \t]*(.*)$/);
-		const op = m[1].toLowerCase(), w = m[2], rest = m[3] || '';
-		if (!w) { warn(line, `'${m[1]}' needs more`); return; }
-		const words = rest.split(/[ \t]+/).filter(Boolean);
-		const c = { op, who: 0, other: 0, a: 0, b: 0, nowait: false, text: null, speaker: null, line, src: s.trimEnd() };
-		if (op === 'say') {
-			c.text = rest;
-			if (!c.text) { warn(line, 'say needs: who text'); return; }
-			if (w.toLowerCase() !== 'narrator') {
-				const r = who(w);
-				c.speaker = r.who === WHO_PLAYER ? 'You' : !r.bad ? npcs[r.who].name : w[0].toUpperCase() + w.slice(1);
-			}
-		} else if (op === 'walk' || op === 'place') {
-			const r = who(w);
-			if (r.bad || words.length < 2) { warn(line, `${op} needs: player-or-villager x y`); return; }
-			Object.assign(c, { who: r.who, a: parseInt(words[0], 10) || 0, b: parseInt(words[1], 10) || 0, nowait: (words[2] || '').toLowerCase() === 'nowait' });
-		} else if (op === 'face') {
-			const r = who(w);
-			if (r.bad || !words[0]) { warn(line, 'face needs: who direction (or who to face)'); return; }
-			c.who = r.who;
-			const d = DIR_NAMES[words[0].toLowerCase()];
-			if (d !== undefined) { c.a = d; c.other = -100; }
-			else {
-				const t = who(words[0]);
-				if (t.bad) { warn(line, `face: '${words[0]}' isn't a direction or someone to face`); return; }
-				c.other = t.who;
-			}
-		} else if (op === 'wait') {
-			c.a = Math.trunc((parseFloat(w) || 0) * 60);
-		} else if (op === 'effect') {
-			const k = w.toLowerCase();
-			if (k === 'earthrise') { warn(line, 'Earthrise is a backdrop now: backdrop earthrise'); return; }
-			if (!(k in FX)) { warn(line, 'effect must be confetti, sparkle or none'); return; }
-			c.other = FX[k];
-		} else if (op === 'backdrop') {
-			const k = w.toLowerCase();
-			if (!(k in BD)) { warn(line, 'backdrop must be earthrise, eclipse or none'); return; }
-			c.other = BD[k];
-		} else if (op === 'camera') {
-			if (w.toLowerCase() === 'player') c.other = WHO_CAMERA_PLAYER;
-			else {
-				if (!words[0]) { warn(line, 'camera needs: x y  (or: camera player)'); return; }
-				c.a = parseInt(w, 10) || 0; c.b = parseInt(words[0], 10) || 0;
-			}
-		} else if (op === 'fade') {
-			const k = w.toLowerCase();
-			if (k !== 'out' && k !== 'in') { warn(line, 'fade must be out or in'); return; }
-			c.other = k === 'out' ? 1 : 0;
-		} else {
-			warn(line, `unknown command '${m[1]}'`);
-			return;
-		}
-		cur.cmds.push(c);
-	});
-	return { scripts: scripts.filter(s => s.cmds.length), warnings };
-}
-
 async function readGame(fs) {
 	need(await fs.exists('romfs/cutscenes.txt'), `"${fs.name}" isn't the meadowvale folder (no romfs/cutscenes.txt). Choose apps\\meadowvale.`);
 	const txt = {};
@@ -157,7 +34,8 @@ async function readGame(fs) {
 		...num(txt.gameH, 'game.h', ['TILE', 'SCALE', 'TOP_W', 'TOP_H', 'BOT_W', 'PLAYER_SHEET']),
 		...num(txt.playC, 'play.c', ['TEXT_SPEED', 'BOX_TEXT_SCALE', 'BOX_TEXT_WIDTH', 'STEP_DIST', 'CS_WALK_SPEED', 'BD_BOTTOM_X', 'BD_MOON_X', 'BD_MOON_Y',
 		                             'BD_SUN_X', 'BD_SUN_Y', 'BD_EARTH_R', 'BD_SUN_R', 'BD_HOLD']),
-		...num(txt.gfxC, 'gfx.c', ['GLOW_R', 'GLOW_G', 'GLOW_B', 'GLOW_A', 'NIGHT_R', 'NIGHT_G', 'NIGHT_B', 'NIGHT_A', 'UI_CELL', 'UI_CORNER', 'UI_SCALE']),
+		...num(txt.gfxC, 'gfx.c', ['GLOW_R', 'GLOW_G', 'GLOW_B', 'GLOW_A', 'NIGHT_R', 'NIGHT_G', 'NIGHT_B', 'NIGHT_A', 'UI_CELL', 'UI_CORNER', 'UI_SCALE',
+		                           'LAMP_LEVEL', 'LAMP_CUT', 'LAMP_R', 'LAMP_G', 'LAMP_B', 'LAMP_A']),
 	};
 	// Earth's path in the Earthrise backdrop: play.c bd_path
 	const pm = txt.playC.match(/bd_path\[3\]\[2\]\s*=\s*\{([^;]*)\};/);
@@ -171,11 +49,7 @@ async function readGame(fs) {
 		csImg[m[5]] = { x: +m[1], y: +m[2], w: +m[3], h: +m[4] };
 	need(csImg.CSI_MOON && csImg.CSI_EARTH && csImg.CSI_SUN, "gfx.c: can't find where the cutscene pictures are");
 	// Text colours
-	const col = { box_text: [34, 28, 40, 255], name_text: [34, 28, 40, 255], bottom_bg: [36, 40, 56, 255], hud_dim: [170, 190, 170, 255] };
-	for (const raw of txt.uiColors.split(/\r?\n/)) {
-		const m = raw.replace(/#.*/, '').match(/^\s*([a-z_]+)\s*=\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+(\d+))?/);
-		if (m) col[m[1]] = [+m[2], +m[3], +m[4], m[5] === undefined ? 255 : +m[5]];
-	}
+	const col = parseUiColors(txt.uiColors);
 	const itemNames = new Map(parseIni(txt.items).map(s => [s.key, iniOne(s, 'name', s.key)]));
 	const npcs = proj.npcs;
 	const cs = parseCutscenes(txt.cutscenes, npcs);
@@ -210,48 +84,6 @@ function exampleVars(G, scene) {
 	}
 	return v;
 }
-
-// talk_expand from content.c: {a|b|c} picks one at random, {name} is a variable, anything else stays as typed
-function expand(s, vars) {
-	let out = '', i = 0;
-	while (i < s.length) {
-		const close = s[i] === '{' ? s.indexOf('}', i) : -1;
-		if (close < 0) { out += s[i++]; continue; }
-		const inner = s.slice(i + 1, close);
-		let rep = null;
-		if (inner.includes('|')) { const o = inner.split('|'); rep = o[Math.floor(Math.random() * o.length)]; }
-		else { const k = Object.keys(vars).find(k => k.toLowerCase() === inner.toLowerCase()); if (k !== undefined) rep = vars[k]; }
-		if (rep === null) { out += s[i++]; continue; }
-		out += rep;
-		i = close + 1;
-	}
-	return out;
-}
-
-// ================================================================================================
-// Text (a PC font standing in for the 3DS system font)
-// ================================================================================================
-const measureCtx = document.createElement('canvas').getContext('2d');
-function textWidth(s, scale) { measureCtx.font = `${FONT_PX * scale}px ${FONT}`; return measureCtx.measureText(s).width; }
-// wrap_text from play.c: words go on the line until it would be wider than width
-function wrap(s, scale, width) {
-	const out = [];
-	for (const para of s.split('\n')) {
-		let line = '';
-		for (const word of para.split(' ').filter(w => w !== '')) {
-			const trial = line ? line + ' ' + word : word;
-			if (line && textWidth(trial, scale) > width) { out.push(line); line = word; } else line = trial;
-		}
-		out.push(line);
-	}
-	return out.join('\n');
-}
-function drawText(ctx, s, x, y, scale, rgba, align) {
-	ctx.font = `${FONT_PX * scale}px ${FONT}`; ctx.textBaseline = 'top'; ctx.textAlign = align || 'left';
-	ctx.fillStyle = css(rgba);
-	s.split('\n').forEach((l, i) => ctx.fillText(l, x, y + i * LINE_PX * scale));
-}
-const css = c => `rgba(${c[0]},${c[1]},${c[2]},${(c[3] ?? 255) / 255})`;
 
 // ================================================================================================
 // Running a cutscene (play.c's cutscene_update, frame for frame)
@@ -433,13 +265,36 @@ function nightAmount(m) {
 	if (h >= 5 && h < 7) return 1 - (h - 5) / 2;
 	return 1;
 }
-function actorTint(K, minutes) {   // lighting_actor_tint
+function actorTint(K, minutes, lit) {   // lighting_actor_tint: sunset glow, the night (thinner in lamplight), the lamps' wash
 	const n = nightAmount(minutes);
-	const a1 = K.GLOW_A / 255 * 4 * n * (1 - n), a2 = K.NIGHT_A / 255 * n;
-	const blend = 1 - (1 - a1) * (1 - a2);
+	const layers = [[K.GLOW_R, K.GLOW_G, K.GLOW_B, K.GLOW_A / 255 * 4 * n * (1 - n)],
+	                [K.NIGHT_R, K.NIGHT_G, K.NIGHT_B, K.NIGHT_A / 255 * n * (1 - K.LAMP_CUT * lit)],
+	                [K.LAMP_R, K.LAMP_G, K.LAMP_B, K.LAMP_A / 255 * n * lit]];
+	let pr = 0, pg = 0, pb = 0, blend = 0;
+	for (const [r, g, b, a] of layers) { pr = pr * (1 - a) + r * a; pg = pg * (1 - a) + g * a; pb = pb * (1 - a) + b * a; blend = 1 - (1 - blend) * (1 - a); }
 	if (blend < 0.01) return null;
-	const w1 = a1 * (1 - a2) / blend, w2 = a2 / blend;
-	return { color: [K.GLOW_R * w1 + K.NIGHT_R * w2, K.GLOW_G * w1 + K.NIGHT_G * w2, K.GLOW_B * w1 + K.NIGHT_B * w2, 255], blend };
+	return { color: [pr / blend, pg / blend, pb / blend, 255], blend };
+}
+
+// gfx.c light_update: Minecraft-style lamp light levels for the world map, worked out once per run
+function lightGrid(s) {
+	if (s.light) return s.light;
+	const G = s.G, K = G.K, T = G.proj.T, m = G.proj.maps.world;
+	const blocks = new Set(['T_TREE', 'T_WALL', 'T_WINDOW', 'T_DOOR', 'T_ROOF', 'T_EAVE', 'T_IWALL', 'T_SHELF'].map(n => T[n]));
+	const lv = Array.from({ length: m.h }, () => new Uint8Array(m.w)), q = [];
+	for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (tileAt(s, x, y) === T.T_LANTERN) { lv[y][x] = K.LAMP_LEVEL; q.push([x, y]); }
+	for (let i = 0; i < q.length; i++) {
+		const [x, y] = q[i], l = lv[y][x] - 1;
+		if (l <= 0) continue;
+		for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+			const nx = x + dx, ny = y + dy;
+			if (nx < 0 || ny < 0 || nx >= m.w || ny >= m.h || lv[ny][nx] >= l) continue;
+			lv[ny][nx] = l;
+			if (!blocks.has(tileAt(s, nx, ny))) q.push([nx, ny]);
+		}
+	}
+	s.light = { at: (x, y) => x < 0 || y < 0 || x >= m.w || y >= m.h ? 0 : (lv[y][x] / K.LAMP_LEVEL) ** 2, any: q.length > 0 };   // lighting_level_at
+	return s.light;
 }
 
 // Which tile the game draws at a map cell on festival day (gfx.c draw_tiles)
@@ -472,15 +327,24 @@ function drawWorld(ctx, s, showGrid) {
 	}
 	if (s.f) for (const p of s.f.props) tile(ctx, G, p.tile, p.x * ts - camx, p.y * ts - camy);
 
-	// draw_lighting: sunset glow, night, then the lava glowing through
-	const n = nightAmount(s.minutes), glow = 4 * n * (1 - n);
+	// draw_lighting: sunset glow, the night (tile by tile, thinner in lamplight, with a warm wash), then lava and lanterns glowing
+	const n = nightAmount(s.minutes), glow = 4 * n * (1 - n), L = lightGrid(s);
+	const x1 = Math.floor((camx + K.TOP_W) / ts), y1 = Math.floor((camy + K.TOP_H) / ts);
 	if (glow > 0.01) { ctx.fillStyle = css([K.GLOW_R, K.GLOW_G, K.GLOW_B, K.GLOW_A * glow]); ctx.fillRect(0, 0, K.TOP_W, K.TOP_H); }
 	if (n > 0.01) {
-		ctx.fillStyle = css([K.NIGHT_R, K.NIGHT_G, K.NIGHT_B, K.NIGHT_A * n]); ctx.fillRect(0, 0, K.TOP_W, K.TOP_H);
-		ctx.globalAlpha = 0.8 * n;
-		for (let ty = y0; ty <= y0 + K.TOP_H / ts + 1; ty++) for (let tx = x0; tx <= x0 + K.TOP_W / ts + 1; tx++) {
+		let lamps = false;
+		if (L.any) for (let ty = y0; ty <= y1 && !lamps; ty++) for (let tx = x0; tx <= x1 && !lamps; tx++) lamps = L.at(tx, ty) > 0;
+		if (!lamps) { ctx.fillStyle = css([K.NIGHT_R, K.NIGHT_G, K.NIGHT_B, K.NIGHT_A * n]); ctx.fillRect(0, 0, K.TOP_W, K.TOP_H); }
+		else for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+			const lit = L.at(tx, ty);
+			ctx.fillStyle = css([K.NIGHT_R, K.NIGHT_G, K.NIGHT_B, Math.floor(K.NIGHT_A * n * (1 - K.LAMP_CUT * lit))]);
+			ctx.fillRect(tx * ts - camx, ty * ts - camy, ts, ts);
+			if (lit > 0) { ctx.fillStyle = css([K.LAMP_R, K.LAMP_G, K.LAMP_B, Math.floor(K.LAMP_A * n * lit)]); ctx.fillRect(tx * ts - camx, ty * ts - camy, ts, ts); }
+		}
+		for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
 			const id = tileAt(s, tx, ty);
-			if (id === T.T_LAVA0 || id === T.T_LAVA1) tile(ctx, G, lavaAlt ? T.T_LAVA1 : T.T_LAVA0, tx * ts - camx, ty * ts - camy);
+			if (id === T.T_LAVA0 || id === T.T_LAVA1) { ctx.globalAlpha = 0.8 * n; tile(ctx, G, lavaAlt ? T.T_LAVA1 : T.T_LAVA0, tx * ts - camx, ty * ts - camy); }
+			else if (id === T.T_LANTERN) { ctx.globalAlpha = 0.9 * n; tile(ctx, G, id, tx * ts - camx, ty * ts - camy); }
 		}
 		ctx.globalAlpha = 1;
 	}
@@ -491,10 +355,10 @@ function drawWorld(ctx, s, showGrid) {
 		ctx.stroke();
 	}
 
-	// Characters back to front, with a shadow, tinted for the time of day
-	const tint = actorTint(K, s.minutes);
+	// Characters back to front, with a shadow, tinted for the time of day and the lamplight where they stand
 	const order = s.actors.slice().sort((a, b) => a.y - b.y);
 	for (const a of order) {
+		const tint = actorTint(K, s.minutes, L.at(Math.floor((a.x + 8) / K.TILE), Math.floor((a.y + 13) / K.TILE)));
 		const sx = Math.round(a.x * K.SCALE) - camx, sy = Math.round(a.y * K.SCALE) - camy;
 		if (sx < -32 || sy < -32 || sx > K.TOP_W || sy > K.TOP_H) continue;
 		ctx.fillStyle = 'rgba(0,0,0,0.275)'; ctx.beginPath(); ctx.ellipse(sx + 16, sy + 29.5, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();

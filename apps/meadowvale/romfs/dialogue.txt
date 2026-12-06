@@ -39,18 +39,18 @@
 #  Story
 # --------------------------------------------------------------------------------------------------
 [story.intro]
-Your home colony held a vote about you. It was unanimous.
-"Neurotic," they said. "Shifty. A loose cannon. Not one of us."
-So here you are at the edge of Meadowvale, with a small bag and a reputation that somehow got here first.
-The colony elder, Tobin, might have a place for someone like you. He lives in the village, west of the bridge.
+Your home colony decided to kick you out of the colony. They didn't even let you pack up.
+"Neurotic," they said. "Shifty. A loose cannon. Too untrustworthy."
+So you found yourself at the edge of Meadowvale, with none of your belongings; and somehow a reputation everyone here knows about.
+The colony elder, Tobin, might have a place for someone they don't trust yet. He lives in the village, west of the bridge.
 
 [story.elder_gift]
-So you're the one they sent away. Hmm. You do look a bit... twitchy.
-Folks here are nervous about you. I won't pretend otherwise.
+So you're the one they sent away. Hmm. You do look a bit... restless.
+Folks here are nervous about you. I won't pretend they aren't.
 But there's an old farm at the west end of the village that nobody wants. The soil is stubborn and the ghost is worse. Kidding. Probably.
 It's yours. Here's the gate key, some Starroot seeds, and a few credits to get started.
 Face the soil and press A to till it, plant, water, and harvest. Water your crops every day.
-Sell what you grow to folks around here. Earn their trust. And try not to give anyone a reason to call you shifty.
+Sell what you grow to folks around here. Earn their trust. And try not to give anyone a reason to call you untrustworthy.
 
 [home.intro]
 Ugh. Nobody has cleaned this place in years. There's dust and junk everywhere.
@@ -229,7 +229,7 @@ They don't open. I just like the company.
 Shh... they're opening. Hum along if you know the tune.
 
 [mira.tired]
-Oh dear, look at those eyes. Even starpetals close up at night, you know. Get some sleep.
+Oh dear, look at those eyes. Even starpetals close at night, you know. Get some sleep.
 
 [mira.gift_love]
 {item}! How did you know? This is going right next to the starpetals.
@@ -286,7 +286,7 @@ That's the whole song.
 I'm not tired! I'm NOT tired. I'm... a little tired.
 
 [pip.tired]
-Whoa, you look like a zombie! A cool zombie. But still. Go to bed!
+Whoa, you look like a zombie! A cool zombie. But still. Go to bed! {maybe sleeping is actually important... | }
 
 [pip.gift_love]
 {item}?! For ME?! This is the BEST DAY.
@@ -351,7 +351,7 @@ Mm.
 ---
 You're blocking my light.
 ---
-Don't touch my line.
+Don't touch my line, Farmer
 ---
 Heard you were a loose cannon. Fish don't care. I'm still deciding.
 
@@ -368,24 +368,24 @@ I fixed Tobin's fence again. He leans on it when he tells stories. It's a long s
 ---
 Patience is the whole trick. With fish, with tools, with neighbors.
 ---
-I made a heat-proof rod. Two, actually. Don't need two. You could buy one.
+I made a heat-proof rod. Two, actually. Don't need two. You could buy one, Farmer
 ---
 # Gerald for Elder
 Heard the rock's running for elder. Gerald's got my vote. Never once scared off a fish.
 
 [wren.friendly]
-Sit a while. The lava's nice and loud today.
+Sit a while. The lava's nice and loud today Farmer
 ---
-Lava Peppers, now that's a real snack. Bring me some if you grow them.
+Lava Peppers, now that's a real snack. Bring me some if you grow them Farmer.
 ---
 The bridge hums at night. Nobody else hears it. I've stopped telling people.
-You hear it too? ...Huh.
+You hear it too? ...Huh...
 
 [wren.night]
 The lava glows brighter at night. Still no fish.
 
 [wren.tired]
-You look worse than the fish I don't catch. Get some sleep, farmer.
+You look worse than the fish I don't catch. Get some sleep, Farmer.
 
 # The first time you talk to Wren after catching any fish
 [wren.first_fish]
@@ -400,7 +400,9 @@ Okay. Fine. Good catch. Really. Don't tell anyone I said that.
 # --------------------------------------------------------------------------------------------------
 [aaron.rock]
 # The top-left rock (map letter a). Add more versions with --- if you like.
-This rock is named Aaron. It's pretty dull...
+This rock is named Aaron. It's pretty much here and that's it.
+You start to wonder about an alternate world where this rock was the creator of the creator of this universe and was just here to make fun of us and play pranks.
+You tell yourself that this is an inefficient use of your time and dismiss this idea...
 
 [rock.hello]
 You say hi to the rock. The rock says nothing.

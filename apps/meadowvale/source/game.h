@@ -412,7 +412,8 @@ void  draw_icon(int icon, float x, float y, float scale, const C2D_ImageTint* ti
 void  draw_tiles(int camx, int camy, int frame, const SaveData* st);   // st = NULL: bare map (title screen)
 float night_amount(float minutes);             // 0 = full day, 1 = full night
 void  draw_lighting(int camx, int camy, int frame, float minutes, float strength);   // strength 1 = outdoors
-bool  lighting_actor_tint(float minutes, float strength, C2D_ImageTint* out);         // false = no tint needed
+bool  lighting_actor_tint(float minutes, float strength, float lit, C2D_ImageTint* out);   // lit: lighting_level_at the feet; false = no tint needed
+float lighting_level_at(int tx, int ty);   // lamplight on a tile of the current map, 0..1 (Minecraft-style levels)
 void  draw_sky_icon(float cx, float cy, float minutes);              // Sun (day) or Earth (night) icon centred on (cx, cy)
 void  format_clock(char* out, size_t n, float minutes);               // "14:05"
 
