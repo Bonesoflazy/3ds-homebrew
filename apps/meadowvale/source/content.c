@@ -11,16 +11,29 @@
 char content_warning[128];
 int  content_warnings;
 
-static void warn(const char* file, int line, const char* fmt, ...)
+static void vwarn(const char* file, int line, const char* fmt, va_list ap)
 {
 	if (content_warnings++ > 0) return;   // keep the first one; it's usually the cause of the rest
 	char what[96];
-	va_list ap;
-	va_start(ap, fmt);
 	vsnprintf(what, sizeof(what), fmt, ap);
-	va_end(ap);
 	if (line > 0) snprintf(content_warning, sizeof(content_warning), "%s line %d: %s", file, line, what);
 	else          snprintf(content_warning, sizeof(content_warning), "%s: %s", file, what);
+}
+
+static void warn(const char* file, int line, const char* fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	vwarn(file, line, fmt, ap);
+	va_end(ap);
+}
+
+void content_warn(const char* file, int line, const char* fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	vwarn(file, line, fmt, ap);
+	va_end(ap);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -70,9 +83,15 @@ static u32 hash_key(const char* s)
 	return h;
 }
 
+// The same helpers for festival.c
+char* content_load_text(const char* path) { return load_text(path); }
+char* content_next_line(char** cur)       { return next_line(cur); }
+char* content_skip_ws(char* s)            { return skip_ws(s); }
+u32   content_hash(const char* s)         { return hash_key(s); }
+
 // Parses "[section]" + "key = value" files. Comments (#) and blank lines are skipped.
-typedef void (*SectionFn)(const char* file, int line, char* name);
-typedef void (*KeyFn)(const char* file, int line, char* key, char* value);
+typedef IniSectionFn SectionFn;
+typedef IniKeyFn     KeyFn;
 
 static void parse_ini(const char* file, SectionFn on_section, KeyFn on_key)
 {
@@ -105,6 +124,8 @@ static void parse_ini(const char* file, SectionFn on_section, KeyFn on_key)
 	}
 }
 
+void content_parse_ini(const char* file, IniSectionFn on_section, IniKeyFn on_key) { parse_ini(file, on_section, on_key); }
+
 // ------------------------------------------------------------------------------------------------
 // tuning.txt
 // ------------------------------------------------------------------------------------------------
@@ -119,6 +140,7 @@ Tuning tuning = {
 	.wary_at = -12, .neutral_at = 0, .friendly_at = 25, .trusted_at = 50,
 	.rep_meet = 1, .rep_daily_sales = 1, .sales_goal = 8, .rep_daily_cap = 3, .rep_cap_wary = 2, .rep_cap_distrusted = 1,
 	.rep_trample = -5, .rep_night = -4, .rep_tired = -2,
+	.fest_every = 5, .fest_attend_rep = 1, .fest_gift_bonus = 1,
 };
 
 static void tuning_key(const char* file, int line, char* key, char* value)
@@ -140,6 +162,8 @@ static void tuning_key(const char* file, int line, char* key, char* value)
 		{ "rep_daily_cap", &tuning.rep_daily_cap }, { "rep_cap_wary", &tuning.rep_cap_wary },
 		{ "rep_cap_distrusted", &tuning.rep_cap_distrusted }, { "rep_trample", &tuning.rep_trample },
 		{ "rep_night", &tuning.rep_night }, { "rep_tired", &tuning.rep_tired },
+		{ "festival_every", &tuning.fest_every }, { "festival_attend_rep", &tuning.fest_attend_rep },
+		{ "festival_gift_bonus", &tuning.fest_gift_bonus },
 	};
 	for (size_t i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
 		if (strcasecmp(key, vars[i].name) == 0) {
@@ -166,6 +190,9 @@ static void tuning_fix(void)
 	if (tuning.rep_daily_cap < 0) tuning.rep_daily_cap = 0;
 	if (tuning.rep_cap_wary < 0) tuning.rep_cap_wary = 0;
 	if (tuning.rep_cap_distrusted < 0) tuning.rep_cap_distrusted = 0;
+	if (tuning.fest_every != 0 && tuning.fest_every < 2) tuning.fest_every = 2;   // 0 = no festivals
+	if (tuning.fest_attend_rep < 0) tuning.fest_attend_rep = 0;
+	if (tuning.fest_gift_bonus < 0) tuning.fest_gift_bonus = 0;
 	// Tiers must go up in order, and the range must hold them
 	if (tuning.neutral_at < tuning.wary_at)     tuning.neutral_at  = tuning.wary_at;
 	if (tuning.friendly_at < tuning.neutral_at) tuning.friendly_at = tuning.neutral_at;
@@ -333,7 +360,7 @@ int talk_lines(int sec, int entry, const char** out, int max)
 	return n;
 }
 
-#define MAX_VARS 8
+#define MAX_VARS 24   // {name} variables at once (festival finales use a lot of them)
 static struct { char name[16]; char value[64]; } vars[MAX_VARS];
 
 void talk_var(const char* name, const char* fmt, ...)
@@ -460,4 +487,5 @@ void content_load(void)
 	parse_ini("items.txt", item_section, item_key);
 	parse_ini("gifts.txt", gift_section, gift_key);
 	load_dialogue();
+	festivals_load();   // after items.txt and npcs: festivals name both
 }

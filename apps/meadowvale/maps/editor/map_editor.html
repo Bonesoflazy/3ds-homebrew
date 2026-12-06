@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meadowvale Map Editor</title>
+<style>
+	:root { --bg: #1b1926; --panel: #262335; --line: #3a3550; --text: #e8e4f4; --dim: #9a93b5; --accent: #ffd86b; --warn: #ff9a5c; --bad: #ff5c7a; --good: #7be08a; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+	body { display: flex; flex-direction: column; }
+	button, select { font: inherit; color: var(--text); background: #332f47; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+	button:hover:not(:disabled) { background: #403a5a; }
+	button:disabled { opacity: .45; cursor: default; }
+	button.on { background: #5a4a1e; border-color: var(--accent); color: var(--accent); }
+	button.primary { background: #4a3f16; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+	label.tog { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); cursor: pointer; user-select: none; }
+	#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+	#bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+	#bar .group { display: inline-flex; gap: 3px; }
+	#title { font-weight: 700; color: var(--accent); margin-right: 6px; }
+	#dirty { color: var(--warn); font-weight: 600; }
+	#main { flex: 1; display: flex; min-height: 0; }
+	#palette { width: 210px; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 6px; }
+	.pal { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
+	.pal:hover { background: #332f47; }
+	.pal.sel { border-color: var(--accent); background: #3a3320; }
+	.pal canvas { width: 32px; height: 32px; image-rendering: pixelated; flex: none; background: #000; }
+	.pal .ch { font: 700 14px Consolas, monospace; width: 14px; text-align: center; color: var(--accent); flex: none; }
+	.pal .nm { font-size: 12px; color: var(--text); }
+	#view { flex: 1; overflow: auto; position: relative; background: #0d0c14; }
+	#view canvas { display: block; image-rendering: pixelated; margin: 12px; cursor: crosshair; }
+	#side { width: 300px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 8px 10px; }
+	#side h3 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+	#side h3:first-child { margin-top: 2px; }
+	#hover { font-family: Consolas, monospace; min-height: 3.6em; white-space: pre-wrap; }
+	#sizebox input { background: #15131f; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; font: inherit; }
+	#signbox textarea { width: 100%; height: 90px; background: #15131f; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 12px Consolas, monospace; padding: 6px; resize: vertical; }
+	.list { font-family: Consolas, monospace; font-size: 12px; }
+	.list div { padding: 1px 4px; border-radius: 3px; cursor: pointer; }
+	.list div:hover { background: #332f47; }
+	.w-warn { color: var(--warn); } .w-bad { color: var(--bad); } .w-ok { color: var(--good); }
+	.hint { color: var(--dim); font-size: 12px; }
+	#status { padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); min-height: 24px; }
+	#start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+	#start .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 22px 28px; max-width: 520px; }
+	#start h2 { margin: 0 0 8px; color: var(--accent); }
+	#start p { color: var(--dim); }
+	kbd { font: 11px Consolas, monospace; background: #15131f; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="bar">
+	<span id="title">Meadowvale Map Editor</span>
+	<button id="btnOpen">Open folder...</button>
+	<button id="btnReload" disabled>Reload</button>
+	<button id="btnSave" class="primary" disabled>Save to map.c</button>
+	<span id="dirty"></span>
+	<span class="sep"></span>
+	<span class="group" id="mapTabs"></span>
+	<span class="sep"></span>
+	<span class="group" id="tools">
+		<button data-tool="brush" title="Brush (1): click or drag to paint">Brush</button>
+		<button data-tool="rect" title="Rectangle (2): drag a box to fill it">Rect</button>
+		<button data-tool="fill" title="Fill (3): fill the connected area of the same tile">Fill</button>
+		<button data-tool="pick" title="Pick (4): click a cell to choose its tile (right-click does this with any tool)">Pick</button>
+	</span>
+	<span class="sep"></span>
+	<button id="btnUndo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+	<button id="btnRedo" title="Redo (Ctrl+Y)" disabled>Redo</button>
+	<span class="sep"></span>
+	<span class="group"><button id="zoomOut" title="Zoom out (- or Ctrl+wheel)">-</button><span id="zoomLbl" style="min-width:34px;text-align:center;align-self:center">2x</span><button id="zoomIn" title="Zoom in (+ or Ctrl+wheel)">+</button></span>
+	<label class="tog"><input type="checkbox" id="optGrid" checked> Grid</label>
+	<label class="tog"><input type="checkbox" id="optNpcs" checked> Villagers</label>
+	<label class="tog"><input type="checkbox" id="optChanges" checked> Changes</label>
+	<label class="tog"><input type="checkbox" id="optLetters"> Letters</label>
+	<label class="tog"><input type="checkbox" id="optZones" checked> Zones</label>
+	<label class="tog"><input type="checkbox" id="optLava" checked> Animate lava</label>
+</div>
+<div id="main">
+	<div id="palette"></div>
+	<div id="view">
+		<canvas id="map" width="16" height="16"></canvas>
+		<div id="start">
+			<div class="card">
+				<h2>Meadowvale Map Editor</h2>
+				<p>Click <b>Open folder...</b> and choose the <b>apps\meadowvale</b> folder. The editor reads
+				<code>source/map.c</code>, the sprite sheets in <code>gfx/</code> and the villager spots in
+				<code>source/npcs.c</code>, and saves your changes back into <code>source/map.c</code>.</p>
+				<p id="reopenBox" style="display:none"><button id="btnReopen" class="primary">Reopen last folder</button></p>
+				<p id="noApi" class="w-bad" style="display:none">This browser can't edit local files. Open this page in Microsoft Edge or Google Chrome.</p>
+				<p class="hint">Left-click paints &middot; right-click picks a tile &middot; <kbd>1</kbd>-<kbd>4</kbd> tools &middot;
+				type a legend character to choose it &middot; move around: drag with the <b>middle mouse button</b> or <kbd>Space</kbd>+drag, arrow keys, or the wheel (<kbd>Shift</kbd>+wheel sideways) &middot; <kbd>Ctrl</kbd>+wheel or <kbd>-</kbd>/<kbd>+</kbd> zoom &middot; <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo/redo &middot; <kbd>Ctrl+S</kbd> save.</p>
+			</div>
+		</div>
+	</div>
+	<div id="side">
+		<h3>Cell</h3>
+		<div id="hover" class="hint">Point at the map.</div>
+		<div id="signbox" style="display:none">
+			<h3 id="signTitle">Sign</h3>
+			<textarea id="signText" spellcheck="true"></textarea>
+			<div class="hint">First line is the sign's heading. Saved into <code>signs[]</code> in map.c.</div>
+		</div>
+		<h3>Checks</h3>
+		<div id="warnings" class="list"></div>
+		<h3>Changes vs. approved layout</h3>
+		<div id="changesHead" class="hint"></div>
+		<div id="changes" class="list"></div>
+		<p><button id="btnApprove" disabled title="Make the saved map the new approved layout (maps/reference.txt)">Approve changes</button></p>
+		<div class="hint">Changed cells are outlined on the map. Approving makes the current saved map the new
+		reference (the same as <code>sh maps/check_map.sh --approve</code>).</div>
+		<h3>Map size</h3>
+		<div id="sizebox">
+			<div id="sizeNow" class="hint"></div>
+			<div style="display:flex;gap:8px;align-items:center;margin:6px 0">
+				<label>Width <input type="number" id="newW" min="3" style="width:64px"></label>
+				<label>Height <input type="number" id="newH" min="3" style="width:64px"></label>
+				<button id="btnResize">Resize</button>
+			</div>
+			<label class="tog"><input type="checkbox" id="keepBorder" checked> Keep the outer border at the edge</label>
+			<div id="sizeFill" class="hint"></div>
+			<div class="hint">Grows or shrinks the <b>right and bottom</b> edges, so nothing else moves. Saving also writes the new size into game.h.</div>
+		</div>
+		<h3>Controls</h3>
+		<div class="hint">Paint: left-click / drag &middot; pick a tile: right-click<br>Move: middle-drag, <kbd>Space</kbd>+drag, arrow keys, wheel (<kbd>Shift</kbd>+wheel sideways)<br>Zoom: <kbd>Ctrl</kbd>+wheel or <kbd>-</kbd> <kbd>+</kbd> &middot; tools: <kbd>1</kbd>-<kbd>4</kbd><br>Undo/redo: <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> &middot; save: <kbd>Ctrl+S</kbd></div>
+	</div>
+</div>
+<div id="status">No folder open.</div>
+<script src="map_editor.js"></script>
+</body>
+</html>

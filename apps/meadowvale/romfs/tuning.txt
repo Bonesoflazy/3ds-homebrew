@@ -56,3 +56,8 @@ rep_daily_cap      = 3      # Neutral and up
 rep_trample        = -5     # walking through Mira's starpetals (once a day; you're only warned the first time)
 rep_night          = -4     # creeping around the village between 01:00 and 05:00
 rep_tired          = -2     # a villager sees you haven't slept (never takes you below 0)
+
+# ---- Festivals (what each one is: festivals.txt) ----
+festival_every      = 5     # a festival every N days (days 5, 10, 15...), once you have the farm. 0 = no festivals.
+festival_attend_rep = 1     # reputation for showing up at a festival (not capped)
+festival_gift_bonus = 1     # extra reputation when a gift they like or love is given at a festival (not capped)

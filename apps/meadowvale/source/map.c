@@ -8,6 +8,8 @@
 //   r  roof        e  roof eave   w  wall        n  window      d  door
 //   D  your front door (go inside)               g  farm gate (locked until the elder gives you the farm)
 //   F  farmland                                  X  overgrown farmland (usable after leasing it from Tobin)
+//   h  festival gate (open on festival days; festival grounds are the rows below it)
+//   L  lantern post                              +  festival stage
 static const char map_rows[MAP_H][MAP_W + 1] = {
 	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~TTTTTTTT", //  0
 	"T....a......T.....T..,.....T...........,....T...~~:....T.T", //  1
@@ -32,13 +34,23 @@ static const char map_rows[MAP_H][MAP_W + 1] = {
 	"T..T.....XXXXXXX..T...wndnw.=.......:::::::::...~~:......T", // 20
 	"T........XXXXXXX..T.....=...=.......:~~~~~~~:...~~:......T", // 21
 	"T........XXXXXXX..T.....=====.......:~~~~~~~:...~~:......T", // 22
-	"T.................T.................:~~~~~~~:.,.~~:......T", // 23
-	"T.......o.........T..,.........s....:~~~~~~~:...~~::.....T", // 24
-	"T..........T......T.................:::::::::...~~:..o...T", // 25
-	"T.................T....o......................,.~~:......T", // 26
-	"T....,............T......,......T...............~~:...,..T", // 27
-	"T.................T.........................T...~~:......T", // 28
-	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~TTTTTTTT", // 29
+	"T.................T.......=.........:~~~~~~~:.,.~~:......T", // 23
+	"T.......o.........T..,....=....s....:~~~~~~~:...~~::.....T", // 24
+	"T..........T......T.......=.........:::::::::...~~:..o...T", // 25
+	"T.................T....o..=...................,.~~:......T", // 26
+	"T....,............T......,=.....T...............~~:...,..T", // 27
+	"T.................T.......=s................T...~~:......T", // 28
+	"TTTTTTTTTTTTTTTTTTTTTTTTTThTTTTTTTTTTTTTTTTTTTTT~~TTTTTTTT", // 29
+	"TTTTTTTTTTTTTTTTTTTTTTTTTT=TTTTTTTTTTTTTTTTTTTTT~~:TTTTTTT", // 30
+	"TTTTTTTTTTTTTTTTTTTTTTT.,.=..,TTTTTTTTTTTTTTTTTT~~:TTTTTTT", // 31
+	"TTTTTTTTTTTTTTTTTTTT.,....=..L+++++L.....,....::~~:TTTTTTT", // 32
+	"TTTTTTTTTTTTTTTTTTTT......=...+++++.........,.::~~:TTTTTTT", // 33
+	"TTTTTTTTTTTTTTTTTTTT..L...=...........,.......::~~:TTTTTTT", // 34
+	"TTTTTTTTTTTTTTTTTTTT.=========================::~~:TTTTTTT", // 35
+	"TTTTTTTTTTTTTTTTTTTT....,........,......L.....::~~:TTTTTTT", // 36
+	"TTTTTTTTTTTTTTTTTTTT.........,.............,..::~~:TTTTTTT", // 37
+	"TTTTTTTTTTTTTTTTTTTT..........................::~~:TTTTTTT", // 38
+	"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT~~TTTTTTTT", // 39
 };
 
 // Inside your house. Legend (its own, separate from the world's):
@@ -113,6 +125,9 @@ int map_tile_in(int map, int tx, int ty)
 	case 'g': return T_GATE;
 	case 'F': return T_FARMLAND;
 	case 'X': return T_RUBBLE;
+	case 'h': return T_GATE;
+	case 'L': return T_LANTERN;
+	case '+': return T_STAGE;
 	default:  return T_TREE;   // 'T' and anything unexpected (incl. short rows)
 	}
 }
@@ -122,6 +137,7 @@ static bool world_char_is(int tx, int ty, char want) { return cur_map == MAP_WOR
 bool map_is_farmland(int tx, int ty) { return world_char_is(tx, ty, 'F') || world_char_is(tx, ty, 'X'); }
 bool map_is_field2(int tx, int ty)   { return world_char_is(tx, ty, 'X'); }
 bool map_is_gate(int tx, int ty)     { return world_char_is(tx, ty, 'g'); }
+bool map_is_fest_gate(int tx, int ty){ return world_char_is(tx, ty, 'h'); }
 bool map_is_home_door(int tx, int ty){ return world_char_is(tx, ty, 'D'); }
 bool map_is_garden(int tx, int ty)   { return world_char_is(tx, ty, '*'); }
 bool map_is_gerald(int tx, int ty)   { return world_char_is(tx, ty, 'G'); }
@@ -144,6 +160,20 @@ int map_rock(int tx, int ty)
 	return -1;
 }
 
+// The festival grounds: every world row below the festival gate ('h'). -1 if the map has no festival gate.
+int map_fest_gate_row(void)
+{
+	static int row = -2;
+	if (row == -2) {
+		row = -1;
+		for (int y = 0; y < MAP_H && row < 0; y++)
+			for (int x = 0; x < MAP_W; x++) if (map_rows[y][x] == 'h') { row = y; break; }
+	}
+	return row;
+}
+
+bool map_in_fest_area(int tx, int ty) { int r = map_fest_gate_row(); return r >= 0 && ty > r && tx >= 0 && tx < MAP_W && ty < MAP_H; }
+
 int map_rock_count(void)
 {
 	int n = 0;
@@ -157,7 +187,7 @@ int map_rock_count(void)
 int map_base_tile(int tile)
 {
 	switch (tile) {
-	case T_TREE: case T_ROCK: case T_FENCE: case T_SIGN:
+	case T_TREE: case T_ROCK: case T_FENCE: case T_SIGN: case T_LANTERN:
 		return T_GRASS;
 	case T_GATE:
 		return T_PATH;
@@ -177,7 +207,7 @@ bool map_solid(int tx, int ty)
 {
 	switch (map_tile(tx, ty)) {
 	case T_GRASS: case T_FLOWERS: case T_PATH: case T_SAND: case T_BRIDGE:
-	case T_FARMLAND: case T_RUBBLE:
+	case T_FARMLAND: case T_RUBBLE: case T_STAGE:
 	case T_FLOOR: case T_RUG: case T_EXIT:
 		return false;
 	default:
@@ -196,6 +226,8 @@ u32 map_minimap_color(int tile)
 	case T_LAVA0:
 	case T_LAVA1:    return C2D_Color32(255,  99,  30, 255);
 	case T_BRIDGE:   return C2D_Color32( 79, 153,  42, 255);
+	case T_STAGE:    return C2D_Color32(176, 120,  70, 255);
+	case T_LANTERN:  return C2D_Color32(250, 200,  90, 255);
 	case T_TREE:     return C2D_Color32( 59,  94,  52, 255);
 	case T_ROCK:     return C2D_Color32(110, 108, 117, 255);
 	case T_FENCE:
@@ -225,6 +257,7 @@ static const Sign signs[] = {
 	{ 29, 13, "MEADOWVALE COLONY\nPopulation: 4 (and a lot of lava fish, allegedly)" },
 	{ 52, 13, "EAST BANK\nQuiet lava-fishing spot. Please keep all of your voices down." },
 	{ 31, 24, "MOLTEN POND\nNo swimming. Seriously. It's lava." },
+	{ 27, 28, "FESTIVAL GROUNDS\nThe gate opens on festival days. Ask around the village to find out when the next one is!" },
 };
 
 const char* map_sign_text(int tx, int ty)

@@ -217,7 +217,9 @@ void draw_tiles(int camx, int camy, int frame, const SaveData* st)
 			if (id == T_LAVA0 && lava_alt) id = T_LAVA1;
 			if (st && world) {
 				// Game state changes how some tiles look
-				if (id == T_GATE && st->story >= STORY_FARMING) id = T_PATH;              // gate unlocked
+				if (id == T_GATE && map_is_fest_gate(tx, ty)) { if (fest_gate_open(st)) id = T_PATH; }   // festival day
+				else if (id == T_GATE && st->story >= STORY_FARMING) id = T_PATH;    // farm gate unlocked
+				if (id == T_ROCK && map_is_gerald(tx, ty) && fest_gerald_away(st)) id = T_GRASS;   // he went to the festival
 				if (id == T_RUBBLE && (st->upgrades & UPG_FIELD2)) id = T_FARMLAND;       // field leased
 				if (id == T_FARMLAND) {
 					const FarmCell* c = &st->farm[ty][tx];

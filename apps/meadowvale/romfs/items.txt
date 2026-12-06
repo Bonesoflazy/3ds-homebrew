@@ -79,3 +79,28 @@ name    = Gerald's Pebble
 plural  = Gerald's Pebbles
 icon    = 55
 sell    = 0
+
+# ---- Festivals (festivals.txt): found at hunts, or won ----
+[star_shard]
+name    = Star-shard
+plural  = Star-shards
+icon    = 59
+sell    = 12
+
+[painted_pebble]
+name    = Painted Pebble
+plural  = Painted Pebbles
+icon    = 60
+sell    = 3
+
+[blue_ribbon]
+name    = Blue Ribbon
+plural  = Blue Ribbons
+icon    = 61
+sell    = 0
+
+[derby_trophy]
+name    = Derby Trophy
+plural  = Derby Trophies
+icon    = 62
+sell    = 0

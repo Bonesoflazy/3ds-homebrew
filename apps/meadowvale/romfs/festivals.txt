@@ -1,0 +1,134 @@
+# ==================================================================================================
+#  MEADOWVALE FESTIVALS
+# ==================================================================================================
+#  Every few days (festival_every in tuning.txt; 5 = days 5, 10, 15...) there's a festival, once you
+#  have the farm. Which one is picked at random THE DAY BEFORE, and villagers tell you about it.
+#  On the day, the festival gate south of Tobin's house opens and everyone gathers on the grounds.
+#  At the finale time the finale cutscene plays (cutscenes.txt) - if you're on the grounds. If not,
+#  you miss it. You can also start the finale early by telling the host you're ready, once you've
+#  done the activity.
+#
+#  [key]        Short id. dialogue.txt sections ([key.chat], [key.announce]...) and cutscenes.txt
+#               sections ([key.finale.win]...) start with it. Saves remember festivals by this key,
+#               so don't rename it once a world has used it.
+#  name       = What everyone calls it.
+#  host       = The villager in charge (tobin, mira, pip or wren). Talk to them to enter, vote,
+#               or say you're ready for the finale.
+#  chance     = How likely it is to be picked, compared to the others (0 = never).
+#  once       = yes: it only ever happens once per world.
+#  opens      = When the gate opens and the villagers arrive (24-hour clock, e.g. 9:00).
+#  finale     = When the finale starts. You get a warning an hour before.
+#               (A day is 10 real minutes, so 1 in-game hour is 25 real seconds.)
+#  activity   = What you do there:
+#                 fishing   - catch lava fish on the grounds; every catch counts (Wren lends a rod)
+#                 judging   - enter one crop with the host; pricier crops score higher (plus luck)
+#                 hunt      - find hunt_count of hunt_item lying around the grounds
+#                 campaign  - hear everyone out, then vote with the host (Gerald or Tobin)
+#                 none      - just enjoy it
+#  hunt_item  = (hunt) the item key from items.txt you're looking for. They go into your bag.
+#  hunt_count = (hunt) how many are hidden (at most 24).
+#  rivals     = Villagers you compete against. Their scores are random, between the two
+#               rival_score numbers. Beat them all and you win (ties go to you).
+#  rival_score= lowest highest
+#  prize      = Credits for 1st, 2nd and 3rd place.
+#  trophy     = Item key you get for 1st place (optional).
+#  finale_rep = Reputation for being there for the finale.
+#  votes      = (campaign) votes for Gerald and for Tobin before yours.
+#  gerald     = yes: Gerald leaves his usual spot and comes along (put him on the grounds as a prop).
+#  spot       = villager x y   Where a villager stands on the grounds (x/y = map tiles; the grounds
+#               are the rows below the festival gate). Anyone without a spot stays home.
+#  prop       = name tile x y  Something placed on the grounds for the day: a tile from tiles.png,
+#               solid, and you can look at it ([key.prop.name] in dialogue.txt).
+#
+#  Map of the grounds (rows 30-38): stage = x 30-34, y 32-33. Path down x 26 and along y 35.
+#  Lava river = x 48-49 (fish from the sand at x 46-47). Lanterns at (29,32) (35,32) (22,34) (40,36).
+# ==================================================================================================
+
+[election]
+name        = Gerald's Election Day
+host        = tobin
+chance      = 2
+once        = yes
+opens       = 10:00
+finale      = 15:00
+activity    = campaign
+votes       = 2 1
+finale_rep  = 3
+gerald      = yes
+prop        = gerald 8 31 32
+spot        = tobin 33 32
+spot        = mira 28 36
+spot        = pip 36 36
+spot        = wren 41 34
+
+[derby]
+name        = Lava Fishing Derby
+host        = wren
+chance      = 3
+opens       = 9:00
+finale      = 16:00
+activity    = fishing
+rivals      = tobin mira pip
+rival_score = 2 6
+prize       = 120 60 30
+trophy      = derby_trophy
+finale_rep  = 2
+spot        = wren 45 33
+spot        = tobin 32 32
+spot        = mira 28 37
+spot        = pip 37 37
+
+[harvest_fair]
+name        = Harvest Fair
+host        = mira
+chance      = 3
+opens       = 9:00
+finale      = 15:00
+activity    = judging
+rivals      = tobin wren pip
+rival_score = 20 60
+prize       = 150 80 40
+trophy      = blue_ribbon
+finale_rep  = 2
+prop        = entries 36 31 32
+spot        = mira 32 32
+spot        = tobin 24 33
+spot        = wren 40 33
+spot        = pip 36 37
+
+[earthrise]
+name        = Earthrise Night
+host        = tobin
+chance      = 3
+opens       = 17:00
+finale      = 22:00
+activity    = hunt
+hunt_item   = star_shard
+hunt_count  = 10
+rivals      = pip mira wren
+rival_score = 3 7
+prize       = 100 50 25
+finale_rep  = 2
+spot        = tobin 32 32
+spot        = mira 24 36
+spot        = pip 36 37
+spot        = wren 44 33
+
+[rock_day]
+name        = Rock Day
+host        = pip
+chance      = 3
+opens       = 9:00
+finale      = 15:00
+activity    = hunt
+hunt_item   = painted_pebble
+hunt_count  = 12
+rivals      = pip mira wren
+rival_score = 4 9
+prize       = 80 40 20
+trophy      = blue_ribbon
+finale_rep  = 2
+spot        = pip 32 34
+spot        = tobin 24 33
+spot        = mira 28 37
+spot        = wren 44 34

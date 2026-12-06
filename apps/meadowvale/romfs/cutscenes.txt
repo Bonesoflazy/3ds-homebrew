@@ -1,0 +1,388 @@
+# ==================================================================================================
+#  MEADOWVALE CUTSCENES  (festival finales)
+# ==================================================================================================
+#  [name]        A cutscene. Festival finales are named after the festival's key in festivals.txt:
+#                  [key.finale.win]     you came 1st
+#                  [key.finale.place]   you came 2nd or 3rd
+#                  [key.finale.lose]    you took part but didn't place
+#                  [key.finale.none]    you didn't take part   (falls back to .lose)
+#                  [key.finale]         used when the one above doesn't exist
+#                Election Day uses your vote instead: [election.finale.gerald / .tobin / .none]
+#                Prizes, the trophy and reputation are handed out by the game after the cutscene.
+#
+#  One command per line, run in order:
+#    say WHO text        A text box. WHO = a villager (tobin, mira, pip, wren), player, narrator
+#                        (no name tag), or any other name (e.g. gerald) to show that name.
+#    walk WHO x y        Walk to map tile x,y (across first, then up/down). Add "nowait" at the end
+#                        to start the next command while they walk.
+#    place WHO x y       Appear at tile x,y instantly (do it while the screen is faded out).
+#    face WHO dir        dir = up, down, left, right, or someone to look at (face pip player).
+#    wait seconds        Pause (e.g. wait 1.5).
+#    fade out / fade in  Fade the screen to black and back.
+#    camera x y          Point the camera at tile x,y.   camera player = follow the player again.
+#    effect NAME         confetti, earthrise (Earth climbs into the sky), sparkle, or none.
+#
+#  Text can use the same {a|b} choices and {variables} as dialogue.txt, plus these at a finale:
+#    {festival} {host} {score} (yours) {best} (the winning score) {winner} ("you" or a villager)
+#    {place} (1st, 2nd...) {prize} (credits) {entry} (the crop you entered) {item} (what was hunted)
+#    {gerald_votes} {tobin_votes}
+#
+#  The grounds: stage x 30-34, y 32-33. Everyone usually gathers on the path at y 35.
+#  Lines starting with # are comments.
+# ==================================================================================================
+
+
+# --------------------------------------------------------------------------------------------------
+#  Gerald's Election Day (Tobin hosts; Gerald is on the stage at 31,32)
+# --------------------------------------------------------------------------------------------------
+[election.finale.gerald]
+fade out
+place tobin 33 32
+face tobin down
+place mira 29 35
+place pip 35 35
+place wren 38 35
+place player 32 35
+face mira up
+face pip up
+face wren up
+face player up
+camera 32 33
+fade in
+say tobin Thank you all for coming. The votes have been counted.
+say tobin For Tobin... {tobin_votes}. For Gerald... {gerald_votes}.
+say pip GERALD! GERALD! GERALD!
+face mira player
+say mira Did you vote for the rock? You voted for the rock.
+face mira up
+say tobin Yes, yes. Gerald has the most votes. But before anyone gets excited...
+say narrator Tobin pulls an enormous book out of his robe. It lands on the stage with a thud.
+say tobin The Meadowvale Rule Book. Chapter forty-one, section six, paragraph nine.
+say tobin "A village leader must, at the very least, be able to move a couple of steps forward."
+face tobin left
+say tobin Gerald. Would you please take two steps forward?
+wait 2
+say gerald ...
+wait 1.5
+say tobin One step, then?
+wait 2.5
+say narrator Gerald does not move. Gerald has never moved.
+face tobin down
+say tobin Then I'm afraid Gerald cannot be elder. I'll stay on for another term.
+say pip That's a FIX! You wrote that rule this morning!
+say tobin The ink is completely dry, Pip.
+say wren Dry-ish.
+effect confetti
+say tobin Thank you for voting, everyone. Gerald ran a wonderful campaign. Very... steady.
+say pip Next year, Gerald. NEXT YEAR.
+
+[election.finale.tobin]
+fade out
+place tobin 33 32
+face tobin down
+place mira 29 35
+place pip 35 35
+place wren 38 35
+place player 32 35
+face mira up
+face pip up
+face wren up
+face player up
+camera 32 33
+fade in
+say tobin Thank you all for coming. The votes have been counted.
+say tobin For Tobin... {tobin_votes}. For Gerald... {gerald_votes}.
+say mira A tie. Between our elder and a rock.
+say pip GERALD! GERALD! GERALD!
+say tobin Luckily, the rule book covers this. And a little more besides.
+say narrator Tobin pulls an enormous book out of his robe. It lands on the stage with a thud.
+say tobin The Meadowvale Rule Book. Chapter forty-one, section six, paragraph nine.
+say tobin "A village leader must, at the very least, be able to move a couple of steps forward."
+face tobin left
+say tobin Gerald. Would you please take two steps forward?
+wait 2
+say gerald ...
+wait 2.5
+say narrator Gerald does not move. Gerald has never moved.
+face tobin down
+say tobin Then I'm afraid Gerald cannot be elder. I'll stay on for another term.
+say pip That's a FIX! You wrote that rule this morning!
+say tobin The ink is completely dry, Pip.
+face tobin player
+say tobin And thank you for your vote. I won't forget it.
+effect confetti
+say pip Next year, Gerald. NEXT YEAR.
+
+[election.finale.none]
+fade out
+place tobin 33 32
+face tobin down
+place mira 29 35
+place pip 35 35
+place wren 38 35
+place player 32 35
+face mira up
+face pip up
+face wren up
+face player up
+camera 32 33
+fade in
+say tobin Thank you all for coming. The votes have been counted.
+say tobin For Tobin... {tobin_votes}. For Gerald... {gerald_votes}.
+say pip GERALD! GERALD! GERALD!
+say wren Huh. The rock's winning.
+say tobin Yes, yes. But before anyone gets excited...
+say narrator Tobin pulls an enormous book out of his robe. It lands on the stage with a thud.
+say tobin The Meadowvale Rule Book. Chapter forty-one, section six, paragraph nine.
+say tobin "A village leader must, at the very least, be able to move a couple of steps forward."
+face tobin left
+say tobin Gerald. Would you please take two steps forward?
+wait 2
+say gerald ...
+wait 2.5
+say narrator Gerald does not move. Gerald has never moved.
+face tobin down
+say tobin Then I'm afraid Gerald cannot be elder. I'll stay on for another term.
+say pip That's a FIX! You wrote that rule this morning!
+say tobin The ink is completely dry, Pip.
+effect confetti
+say mira Some of us didn't even vote. {Hmm.|Interesting.}
+say pip Next year, Gerald. NEXT YEAR.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Lava Fishing Derby (Wren hosts)
+# --------------------------------------------------------------------------------------------------
+[derby.finale.win]
+fade out
+place wren 32 32
+face wren down
+place tobin 29 35
+place mira 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face mira up
+face pip up
+face player up
+camera 32 33
+fade in
+say wren Lines in. The derby's over.
+say wren I counted every fish. Twice. Hands off the bucket, Pip.
+say wren Most fish caught: {best}. The winner is...
+wait 1
+say wren ...{winner}.
+effect confetti
+say tobin Well done! A newcomer out-fishing the whole village!
+say wren Not bad. Don't let it go to your head.
+say wren That's {prize} credits and the Derby Trophy. Polish it yourself.
+
+[derby.finale.place]
+fade out
+place wren 32 32
+face wren down
+place tobin 29 35
+place mira 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face mira up
+face pip up
+face player up
+camera 32 33
+fade in
+say wren Lines in. The derby's over.
+say wren The winner, with {best} fish... {winner}.
+effect confetti
+say wren And {place} place goes to you. {score} fish. Respectable.
+say pip I caught one but it was too hot to hold, so it doesn't count.
+say wren {prize} credits for you. Come back next time and beat them.
+
+[derby.finale.lose]
+fade out
+place wren 32 32
+face wren down
+place tobin 29 35
+place mira 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face mira up
+face pip up
+face player up
+camera 32 33
+fade in
+say wren Lines in. The derby's over.
+say wren The winner, with {best} fish... {winner}.
+effect confetti
+say wren You caught {score}. The lava's not going anywhere. Practise.
+
+[derby.finale.none]
+fade out
+place wren 32 32
+face wren down
+place tobin 29 35
+place mira 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face mira up
+face pip up
+face player up
+camera 32 33
+fade in
+say wren Lines in. The derby's over.
+say wren The winner, with {best} fish... {winner}.
+effect confetti
+face wren player
+say wren You didn't catch a thing. Did you even cast?
+say pip Maybe they were fishing for compliments.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Harvest Fair (Mira hosts and judges)
+# --------------------------------------------------------------------------------------------------
+[harvest_fair.finale.win]
+fade out
+place mira 32 32
+face mira down
+place tobin 29 35
+place wren 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face wren up
+face pip up
+face player up
+camera 32 33
+fade in
+say mira The judging is done! Thank you all for your entries.
+say mira I looked at colour. Shape. Glow. How it smelled. How it made me feel.
+say mira Best in show, with a score of {best}...
+wait 1
+say mira ...goes to {winner}, for that {entry}!
+effect confetti
+say tobin A newcomer winning the Harvest Fair! That old farm must like you.
+say pip I entered a moon crystal. Mira says that's "not a crop."
+say mira Your prize: {prize} credits, and the Blue Ribbon. Beautifully grown.
+
+[harvest_fair.finale.place]
+fade out
+place mira 32 32
+face mira down
+place tobin 29 35
+place wren 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face wren up
+face pip up
+face player up
+camera 32 33
+fade in
+say mira The judging is done! Thank you all for your entries.
+say mira Best in show, with a score of {best}, goes to {winner}!
+effect confetti
+say mira And in {place} place: your {entry}, with {score}. Lovely work.
+say mira That's {prize} credits for you. Next time, aim for the ribbon!
+
+[harvest_fair.finale.lose]
+fade out
+place mira 32 32
+face mira down
+place tobin 29 35
+place wren 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face wren up
+face pip up
+face player up
+camera 32 33
+fade in
+say mira The judging is done! Thank you all for your entries.
+say mira Best in show, with a score of {best}, goes to {winner}!
+effect confetti
+face mira player
+say mira Your {entry} scored {score}. A fine start. The pricier crops tend to impress me more.
+
+[harvest_fair.finale.none]
+fade out
+place mira 32 32
+face mira down
+place tobin 29 35
+place wren 35 35
+place pip 38 35
+place player 32 35
+face tobin up
+face wren up
+face pip up
+face player up
+camera 32 33
+fade in
+say mira The judging is done! Thank you all for your entries.
+say mira Best in show, with a score of {best}, goes to {winner}!
+effect confetti
+face mira player
+say mira You didn't enter anything this year. Bring your best crop next time!
+
+
+# --------------------------------------------------------------------------------------------------
+#  Earthrise Night (Tobin hosts) - one finale for everyone; the results are read out at the end
+# --------------------------------------------------------------------------------------------------
+[earthrise.finale]
+fade out
+place tobin 32 33
+face tobin down
+place mira 29 35
+place pip 35 35
+place wren 38 35
+place player 32 36
+face mira up
+face pip up
+face wren up
+face player up
+camera 32 33
+fade in
+say tobin Shh, everyone. It's nearly time.
+say tobin Some nights, if you watch the edge of the sky, Earth comes up over the hills.
+say narrator Everyone looks up...
+effect earthrise
+wait 4
+say pip It's SO blue. Do you think anyone over there is looking at us?
+say mira Don't be silly. Nothing could live somewhere that wet.
+say wren I heard they keep their water on the outside.
+say tobin Our grandparents' grandparents watched it rise from these same hills. Make a wish.
+wait 2.5
+say tobin Most star-shards found tonight: {winner}, with {best}. You found {score}.
+say tobin Happy Earthrise, everyone. Now off to bed. Well... soon.
+
+
+# --------------------------------------------------------------------------------------------------
+#  Rock Day (Pip hosts) - one finale for everyone
+# --------------------------------------------------------------------------------------------------
+[rock_day.finale]
+fade out
+place pip 32 33
+face pip down
+place tobin 29 35
+place mira 35 35
+place wren 38 35
+place player 32 35
+face tobin up
+face mira up
+face wren up
+face player up
+camera 32 33
+fade in
+say pip ROCK DAY! IS! OVER! Everybody count your pebbles!
+say pip Most pebbles found: {winner}! With {best}!
+effect confetti
+say pip And now. The moment. You've all. Been waiting for.
+say pip This year's Rock of the Year award goes to...
+wait 2
+say pip AARON!
+say mira Aaron? The rock by the old farm? He doesn't do anything.
+say pip Exactly! He's SO good at it.
+say tobin Gerald was unavailable for comment.
+say pip Happy Rock Day, everybody!

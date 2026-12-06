@@ -7,6 +7,7 @@ static bool good_spot(const SaveData* st, int area, int tx, int ty)
 {
 	if (area == AREA_FARM && tx >= VILLAGE_MIN_TX - 1) return false;   // the tree line is column 18
 	if (area == AREA_VILLAGE && tx < VILLAGE_MIN_TX) return false;
+	if (map_in_fest_area(tx, ty)) return false;                         // the festival grounds are locked most days
 	int t = map_tile_in(MAP_WORLD, tx, ty);
 	if (t != T_GRASS && t != T_FLOWERS && t != T_SAND) return false;
 	if (map_char_in(MAP_WORLD, tx, ty) == '*') return false;            // not in Mira's starpetals

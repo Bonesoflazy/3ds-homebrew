@@ -13,20 +13,20 @@
 
 [tobin]
 love = earth_trinket starroot
-like = moon_crystal magma_minnow glowberry
+like = moon_crystal magma_minnow glowberry star_shard
 hate = glow_lichen
 
 [mira]
-love = glowberry glow_lichen
+love = glowberry glow_lichen star_shard
 like = starroot moon_crystal
 hate = ember_eel cinder_carp magma_minnow
 
 [pip]
-love = geralds_pebble moon_crystal meteorite_chip glowberry
+love = geralds_pebble moon_crystal meteorite_chip glowberry painted_pebble
 like = earth_trinket starroot
 hate = lava_pepper glow_lichen
 
 [wren]
 love = lava_pepper cinder_carp
-like = ember_eel magma_minnow meteorite_chip
+like = ember_eel magma_minnow meteorite_chip derby_trophy
 hate = earth_trinket

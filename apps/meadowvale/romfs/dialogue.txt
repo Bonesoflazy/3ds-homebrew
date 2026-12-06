@@ -431,3 +431,316 @@ You say hi to the rock.
 ---
 # Gerald for Elder
 (Gerald appears to be wearing a tiny campaign button. It says GERALD.)
+
+
+# ==================================================================================================
+#  FESTIVALS  (what each festival is: festivals.txt; the finales: cutscenes.txt)
+# ==================================================================================================
+#  Sections are [<festival key>.<situation>], or [<festival key>.<situation>.<villager>] for one
+#  villager. Anything missing falls back to [festival.<situation>].
+#    announce      the day before: the first time you talk to each villager
+#    today         festival day, before it starts: the first time you talk to each villager
+#    chat          Chat with a villager on the festival grounds
+#    afterparty    Chat on the grounds after the finale
+#    after         the day after, if you watched the finale (first talk with each villager)
+#    missed        the day after, if you missed the finale
+#    morning / opened / welcome / soon / soon_here / missed_now
+#                  narration: festival morning, the gate opens, you arrive (the host explains the
+#                  activity), an hour before the finale (away / on the grounds), the finale happens
+#                  without you. Only the first line of an entry is used for these.
+#    prop.<name>   looking at a prop from festivals.txt
+#    entered       (Harvest Fair) the host takes your crop        voted_gerald / voted_tobin (Election)
+#  Extra {variables}: {festival} {opens} {finale} {host} {score} {item} {total} {entry}
+#  [festival.swap] lines use {giver} {receiver} {item}: villagers swapping little presents.
+# --------------------------------------------------------------------------------------------------
+
+# ---- Every festival ----
+[festival.morning]
+Today is the {festival}! The festival gate south of Tobin's house opens at {opens}.
+
+[festival.opened]
+The {festival} has begun! The festival gate south of Tobin's house is open.
+
+[festival.welcome]
+Welcome to the {festival}! The finale is at {finale}.
+
+[festival.soon]
+The {festival} finale starts at {finale}. Get to the festival grounds south of Tobin's house, or you'll miss it!
+
+[festival.soon_here]
+The {festival} finale starts at {finale}. Stay on the grounds for it, or tell {host} you're ready.
+
+[festival.missed_now]
+Somewhere south of Tobin's house, the {festival} finale is happening... without you.
+
+[festival.announce]
+Tomorrow's the {festival}! Come to the festival grounds south of Tobin's house.
+
+[festival.today]
+The {festival} is today! The gate south of Tobin's house opens at {opens}.
+
+[festival.chat]
+Isn't the {festival} {lovely|wonderful|the best}?
+
+[festival.afterparty]
+What a finale! {I'll be talking about it for days.|Same time next festival?}
+
+[festival.after]
+Yesterday's {festival} was {great|lovely|something else}. Glad you were there.
+
+[festival.missed]
+We missed you at the {festival} yesterday.
+
+[festival.prop]
+...
+
+[festival.swap]
+{giver} gives {receiver} a {item}. {receiver} looks delighted.
+---
+{giver} slips {receiver} a {item} when nobody's looking. (You were looking.)
+---
+{receiver} unwraps a {item} from {giver}. "You shouldn't have!" "I know."
+---
+{giver} hands {receiver} a {item}. {receiver} pretends it's exactly what they wanted.
+
+# ---- Gerald's Election Day ----
+[election.announce]
+Tomorrow's Gerald's Election Day. Gerald the rock is running for elder against Tobin. Yes, really.
+Come down to the festival grounds south of Tobin's house and vote.
+
+[election.announce.tobin]
+Tomorrow is Election Day. I'm running for elder again, as always.
+My opponent this year is... Gerald. The rock. Pip collected the signatures.
+Come to the festival grounds south of my house at {opens} and cast your vote. I'm sure it'll be fine.
+
+[election.announce.pip]
+TOMORROW IS GERALD'S ELECTION DAY!!!
+Gerald for Elder! He's steady! He's grounded! He has never once lost his temper!
+The festival gate south of Tobin's house opens at {opens}. VOTE GERALD!
+
+[election.announce.wren]
+Election tomorrow. Tobin versus a rock. I've seen closer races.
+Though I've also seen the rock win an argument with Pip, so who knows.
+
+[election.today]
+It's Election Day! The festival gate south of Tobin's house opens at {opens}.
+
+[election.today.pip]
+Today's the day! I made Gerald a tiny hat but it keeps falling off because he's round. See you at {opens}!
+
+[election.welcome]
+Tobin waves you over: "Welcome to Election Day! Hear everyone out, then come and cast your vote with me. Results at {finale}."
+
+[election.chat.tobin]
+I can't vote for myself. It's in the rule book. Most things are.
+---
+Have you voted yet? Come and see me when you've made up your mind. Take your time. Not too much time.
+
+[election.chat.mira]
+I'm voting for Tobin, obviously. I'm not handing my garden's water rights to a lump of gravel.
+---
+Pip asked me to "think about Gerald's record." He doesn't HAVE a record. He's a rock.
+
+[election.chat.pip]
+GERALD FOR ELDER! He'll never raise taxes! He'll never raise anything! He can't lift!
+---
+I'm Gerald's campaign manager. His policy is: rocks. More of them. Everywhere.
+
+[election.chat.wren]
+I'm voting Gerald. He doesn't talk. That's my whole platform.
+---
+Tobin's done all right. But Gerald's never once asked me to keep my voice down.
+
+[election.voted_gerald]
+A vote for Gerald. Hm. I'll... count it, of course. Results at {finale}.
+
+[election.voted_tobin]
+Thank you. A vote for the candidate with legs. Results at {finale}.
+
+[election.prop.gerald]
+Gerald sits on the stage beside a tiny sign: GERALD FOR ELDER. He looks extremely calm.
+
+[election.afterparty.pip]
+He was ROBBED. Rock-bed. Robbed.
+
+[election.afterparty.tobin]
+Another term. I'd better go and write some more rules. Just in case.
+
+[election.after.pip]
+Gerald's taking it really well. He hasn't moved at all.
+
+[election.after]
+Did you hear Tobin read out that rule yesterday? Two steps forward. Poor Gerald.
+
+[election.missed]
+You missed the election! Gerald won the vote and still lost. It was a whole thing.
+
+# ---- Lava Fishing Derby ----
+[derby.announce]
+Tomorrow's the Lava Fishing Derby! Wren runs it, down on the festival grounds south of Tobin's house.
+
+[derby.announce.wren]
+Derby's tomorrow. Festival grounds, south of Tobin's house, from {opens}.
+Most fish caught by {finale} wins. No rod? I'll lend you one. Don't break it.
+
+[derby.announce.pip]
+The Lava Fishing Derby is tomorrow! Last year I caught a rock. Wren said it didn't count. Gerald was very upset.
+
+[derby.today]
+It's Derby day! The festival gate opens at {opens}.
+
+[derby.welcome]
+Wren nods at you: "Fish from the sand by the river. Every catch counts. Most fish by {finale} wins. No rod? Use one of mine."
+
+[derby.chat.wren]
+Catch something. Then catch something else. That's fishing.
+---
+You've caught {score} so far. I'm counting. Don't ask me to stop counting.
+
+[derby.chat.tobin]
+I don't fish, but I love to watch. Mostly I watch Wren glare at the lava.
+
+[derby.chat.mira]
+I'm only here for the snacks. And to make sure nobody throws fish at my flowers.
+
+[derby.chat.pip]
+Wren won't let me fish since the incident. I'm the official cheerer! GO, EVERYONE!
+
+[derby.afterparty.wren]
+Good derby. Now help me carry the buckets.
+
+[derby.after]
+{Good derby yesterday.|The derby was fun. Wren almost smiled.}
+
+[derby.after.wren]
+The lava's still settling after yesterday. Good derby.
+
+[derby.missed]
+You missed the derby yesterday! Wren said "fine" in a very not-fine way.
+
+# ---- Harvest Fair ----
+[harvest_fair.announce]
+Tomorrow's the Harvest Fair! Bring your best crop to the festival grounds south of Tobin's house.
+
+[harvest_fair.announce.mira]
+The Harvest Fair is tomorrow! I'm judging. I've been practising my thoughtful face.
+Bring your very best crop to the grounds south of Tobin's house. Judging is at {finale}.
+
+[harvest_fair.announce.pip]
+The Harvest Fair's tomorrow! Do moon crystals count as a crop? Mira says no. I'm entering one anyway.
+
+[harvest_fair.today]
+It's the Harvest Fair today! Bring a crop. The gate opens at {opens}.
+
+[harvest_fair.welcome]
+Mira beams at you: "Welcome to the Harvest Fair! Bring me your best crop to enter it. Judging is at {finale}!"
+
+[harvest_fair.chat.mira]
+Have you entered a crop yet? I judge on colour, shape, glow, and how it makes me feel.
+---
+No bribes, please. ...What kind of bribe?
+
+[harvest_fair.chat.tobin]
+I entered a Starroot. It's lumpy, but it has character.
+
+[harvest_fair.chat.wren]
+I entered a Lava Pepper. It's the hottest one I've ever grown. My gloves caught fire.
+
+[harvest_fair.chat.pip]
+I entered a moon crystal. Mira wrote "NOT A CROP" on my form. I'm appealing.
+
+[harvest_fair.entered]
+Your {entry}! Oh, it's lovely. I'll judge everything at {finale}, or sooner if you tell me you're ready.
+
+[harvest_fair.prop.entries]
+A table of this year's entries, each with a little name card. One card just says PIP: CRYSTAL (IT IS A CROP).
+
+[harvest_fair.afterparty.mira]
+Judging is SO stressful. I need to go and sit in my garden.
+
+[harvest_fair.after]
+The Harvest Fair was lovely yesterday. Everyone's still talking about the crops.
+
+[harvest_fair.missed]
+You missed the Harvest Fair! Mira kept looking at the gate, just in case.
+
+# ---- Earthrise Night ----
+[earthrise.announce]
+Tomorrow night is Earthrise Night! We all watch Earth come up over the hills. Grounds open at {opens}.
+
+[earthrise.announce.tobin]
+Tomorrow evening is Earthrise Night. Earth climbs over the hills, big and blue, and we all watch.
+There are star-shards scattered on the grounds that night, too. The gate opens at {opens}.
+
+[earthrise.announce.pip]
+Earthrise Night is tomorrow! Earth is SO weird. It's all wet and they don't even have lava!
+
+[earthrise.today]
+Earthrise Night is tonight! The gate opens at {opens}.
+
+[earthrise.welcome]
+Tobin smiles: "Welcome to Earthrise Night. Find as many star-shards on the grounds as you can before Earth rises at {finale}."
+
+[earthrise.chat.tobin]
+Find the star-shards before {finale}. They fall from the sky, they say. Mostly they fall from Pip's pockets.
+---
+I've watched Earth rise every year since I was smaller than Pip. It never gets old.
+
+[earthrise.chat.mira]
+Earth's so blue. Imagine living somewhere that wet. You'd never be warm.
+
+[earthrise.chat.pip]
+I've found heaps of shards! Probably. I keep putting them down to look for more.
+
+[earthrise.chat.wren]
+Earth people put their water on the OUTSIDE. Think about that.
+
+[earthrise.afterparty]
+{Wasn't it beautiful?|I made a wish. Not telling.|Earth looked extra blue tonight.}
+
+[earthrise.after]
+Did you make a wish at Earthrise? I wished for more lava.
+
+[earthrise.missed]
+You missed Earthrise! It was {so blue|really something}. There's always next time.
+
+# ---- Rock Day ----
+[rock_day.announce]
+Tomorrow's Rock Day! Pip's in charge. Nobody could stop him.
+
+[rock_day.announce.pip]
+TOMORROW. IS. ROCK DAY.
+I painted a whole bunch of pebbles and hid them on the festival grounds! Most pebbles found wins!
+And then I announce the ROCK OF THE YEAR. The gate opens at {opens}!
+
+[rock_day.announce.tobin]
+Rock Day is tomorrow. It isn't a real holiday. Pip simply announced it one year, and here we are.
+
+[rock_day.today]
+It's Rock Day! Pip's been up since dawn. The gate opens at {opens}.
+
+[rock_day.welcome]
+Pip bounces over: "WELCOME TO ROCK DAY! I hid {total} painted pebbles! Find them! Results at {finale}!"
+
+[rock_day.chat.pip]
+How many pebbles have you found? {score}? THAT'S SO MANY. Or not many. I lost count of how many I hid.
+---
+The Rock of the Year is a secret. But it's not Gerald. He's busy with politics.
+
+[rock_day.chat.tobin]
+Pip asked me to judge the rocks. I said no. Pip said that was "a very rock thing to say."
+
+[rock_day.chat.mira]
+If anyone digs up my flowerbeds looking for pebbles, there will be consequences.
+
+[rock_day.chat.wren]
+I found one painted like me. It's frowning. Accurate.
+
+[rock_day.afterparty.pip]
+Aaron's going to be SO proud. Somebody tell him.
+
+[rock_day.after]
+Pip's still talking about Rock Day. He made Aaron a little crown.
+
+[rock_day.missed]
+You missed Rock Day! Pip gave Rock of the Year to Aaron. Again.

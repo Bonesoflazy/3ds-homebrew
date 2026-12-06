@@ -33,6 +33,7 @@ int main(int argc, char* argv[])
 	C3D_RenderTarget* top    = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
 	C3D_RenderTarget* bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
 	srand(osGetTime());
+	hidSetRepeatParameters(24, 4);   // held buttons repeat after 0.4 s, then 15 times a second (sell amounts)
 
 	if (!gfx_load()) {
 		gfx_free();
@@ -57,7 +58,7 @@ int main(int argc, char* argv[])
 			TitleResult r = title_update(down, &slot);
 			if (r == TITLE_QUIT) quit = true;
 			if (r == TITLE_PLAY) {
-				static SaveData s;   // ~7 KB: keep it off the stack
+				static SaveData s;   // ~34 KB: keep it off the stack
 				if (!save_load(slot, &s)) { save_new(&s); save_write(slot, &s); }   // new world
 				play_start(slot, &s);
 				state = STATE_PLAY;
@@ -81,7 +82,8 @@ int main(int argc, char* argv[])
 	}
 
 	// Closed from the HOME Menu (or quit) mid-game: don't lose progress
-	if (state == STATE_PLAY) play_save();
+	if (state == STATE_PLAY) play_save_now();
+	save_shutdown();
 
 	gfx_free();
 	C2D_Fini();

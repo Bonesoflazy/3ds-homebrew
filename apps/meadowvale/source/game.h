@@ -6,8 +6,8 @@
 // World units are "art pixels": one tile = 16, drawn at SCALE x on screen.
 #define TILE   16
 #define SCALE  2
-#define MAP_W  58               // the outdoor world (the farm grid in SaveData uses these)
-#define MAP_H  30
+#define MAP_W  58               // the outdoor world (resize it with the map editor; saves hold up to SAVE_MAX_MAP_W x SAVE_MAX_MAP_H)
+#define MAP_H  40
 #define LEGACY_MAP_SHIFT_X 18   // v1 saves were made before the farm was added on the west side of the map
 
 // Maps. map.c has one "current" map that map_tile()/map_solid()/etc. read from.
@@ -44,6 +44,9 @@ enum {
 	T_PEST       = 47,   // moon-mites, drawn over a crop
 	                     // 48-55: item icons (whatever items.txt points at; defaults use these)
 	T_BOBBER     = 56,   // fishing bobber floating on the lava
+	T_LANTERN    = 57,   // festival grounds: lantern post (map 'L', object on grass)
+	T_STAGE      = 58,   // festival grounds: stage planks (map '+', walkable)
+	                     // 59-62: festival item icons (star-shard, painted pebble, ribbon, trophy; see items.txt)
 	T_COUNT      = 64    // every cell of the 128x128 sheet is loadable, so items.txt can use any of them
 };
 
@@ -176,6 +179,9 @@ bool        map_solid(int tx, int ty);      // static collision (the gate counts
 bool        map_is_farmland(int tx, int ty);
 bool        map_is_field2(int tx, int ty);
 bool        map_is_gate(int tx, int ty);
+bool        map_is_fest_gate(int tx, int ty);   // 'h': opens on festival days (play.c / festival.c decide)
+int         map_fest_gate_row(void);        // row of the festival gate; the festival grounds are the rows below it (-1 = none)
+bool        map_in_fest_area(int tx, int ty);
 bool        map_is_home_door(int tx, int ty);
 bool        map_is_garden(int tx, int ty);
 bool        map_is_gerald(int tx, int ty);
@@ -188,7 +194,16 @@ const char* map_sign_text(int tx, int ty);  // NULL if no sign there
 // ---- save.c -------------------------------------------------------------------------------------
 #define NUM_WORLDS   3
 #define SAVE_MAGIC   0x5644574D   // "MWDV"
-#define SAVE_VERSION 6            // bump whenever SaveData changes (and add a migration in save.c)
+#define SAVE_VERSION 8            // bump whenever SaveData changes (and add a migration in save.c)
+
+// The save keeps the farm and house grids at these FIXED maximum sizes (not MAP_W/MAP_H), so the maps can be resized up to
+// these limits without changing the save layout. Raising a limit changes the layout: bump SAVE_VERSION and migrate.
+#define SAVE_MAX_MAP_W  128
+#define SAVE_MAX_MAP_H  64
+#define SAVE_MAX_HOME_W 32
+#define SAVE_MAX_HOME_H 16
+_Static_assert(MAP_W <= SAVE_MAX_MAP_W && MAP_H <= SAVE_MAX_MAP_H, "world map is bigger than SAVE_MAX_MAP_W/H");
+_Static_assert(HOME_W <= SAVE_MAX_HOME_W && HOME_H <= SAVE_MAX_HOME_H, "house map is bigger than SAVE_MAX_HOME_W/H");
 
 #define FARM_TILLED  1
 #define FARM_WATERED 2
@@ -225,12 +240,12 @@ typedef struct {
 	u32   sold_today;
 	u32   day_flags;     // DF_* bits, cleared at midnight
 	u32   total_sold;
-	FarmCell farm[MAP_H][MAP_W];
+	FarmCell farm[SAVE_MAX_MAP_H][SAVE_MAX_MAP_W];   // [ty][tx]; only the part inside the map is used
 	// ---- added in version 3 (new fields go at the END so older saves are a prefix of this struct) ----
 	u32   map_id;        // MAP_WORLD / MAP_HOME: where the player is
 	u32   nights_awake;  // nights in a row without sleeping (makes you Tired)
 	u32   well_rested;   // slept in a spotless house: faster until the next day starts
-	u8    home_mess[HOME_H][HOME_W];   // 0 = clean, 1 = dust, 2 = clutter
+	u8    home_mess[SAVE_MAX_HOME_H][SAVE_MAX_HOME_W];   // 0 = clean, 1 = dust, 2 = clutter (inside the house map)
 	// ---- added in version 4 ----
 	u32   tips;          // TIP_* bits: one-time explanations already shown
 	// ---- added in version 5 ----
@@ -243,11 +258,29 @@ typedef struct {
 	u32   fish_caught;
 	// ---- added in version 6 ----
 	s32   rep_gained_today;   // repeatable reputation gains so far today (capped by tuning.rep_daily_cap)
+	// ---- version 7: no new fields; farm and home_mess above grew to the SAVE_MAX_* sizes (v2-v6 used 58x30 / 12x7) ----
+	// Add new fields below this line. Older v7+ saves are then a prefix of the struct again (see save.c).
+	// ---- added in version 8: festivals (festival.c) ----
+	u32   fest_day;        // day of the picked festival (today or tomorrow); 0 = none picked
+	u32   fest_hash;       // which festival: hash of its [key] in festivals.txt
+	u32   fest_flags;      // FF_* bits for that festival
+	s32   fest_score;      // activity progress: fish caught, things found, your crop entry's score
+	u32   fest_found;      // bit per hunt pickup collected / villager canvassed
+	u32   fest_entry;      // Harvest Fair: crop entered + 1; Election Day: your vote (VOTE_*)
+	u32   fest_last_hash;  // the previous festival and how it went (villagers mention it the next day)
+	u32   fest_last_day;
+	u32   fest_last_flags;
+	u32   fest_once[4];    // hashes of once-only festivals that have already been picked
+	u32   fest_watched;    // festival finales watched
 } SaveData;
 
 void save_new(SaveData* out);
 bool save_load(int slot, SaveData* out);       // false if the slot is empty or unreadable
-bool save_write(int slot, const SaveData* in);
+bool save_write(int slot, const SaveData* in);        // writes now (waits for any background save first)
+bool save_write_async(int slot, const SaveData* in);  // copies the state and writes it on a background thread
+void save_wait(void);                                 // until the background save (if any) has finished
+bool save_take_failure(void);                         // true once if a background save failed
+void save_shutdown(void);                             // finish saving and stop the thread (before exit)
 void save_delete(int slot);
 
 // ---- farm.c -------------------------------------------------------------------------------------
@@ -271,6 +304,7 @@ typedef struct {
 	int rocks_quest_money, rocks_quest_rep;
 	int rep_start, rep_min, rep_max, wary_at, neutral_at, friendly_at, trusted_at;
 	int rep_meet, rep_daily_sales, sales_goal, rep_trample, rep_night, rep_tired, rep_daily_cap, rep_cap_wary, rep_cap_distrusted;
+	int fest_every, fest_attend_rep, fest_gift_bonus;
 } Tuning;
 extern Tuning tuning;
 
@@ -287,6 +321,15 @@ extern ItemDef items[MAX_ITEM_DEFS];
 extern int     item_count;
 
 void content_load(void);
+// Parser helpers shared with festival.c
+typedef void (*IniSectionFn)(const char* file, int line, char* name);
+typedef void (*IniKeyFn)(const char* file, int line, char* key, char* value);
+void  content_parse_ini(const char* file, IniSectionFn on_section, IniKeyFn on_key);   // file = name inside romfs:/
+void  content_warn(const char* file, int line, const char* fmt, ...);                  // shows on the title screen
+char* content_load_text(const char* path);     // whole file, BOM skipped; never freed
+char* content_next_line(char** cur);           // cuts out the next line (no newline / trailing spaces)
+char* content_skip_ws(char* s);
+u32   content_hash(const char* s);             // FNV-1a, case-insensitive (item and festival keys)
 extern char content_warning[128];   // first problem found in the text files ("" if none)
 extern int  content_warnings;
 
@@ -370,6 +413,73 @@ bool  lighting_actor_tint(float minutes, float strength, C2D_ImageTint* out);   
 void  draw_sky_icon(float cx, float cy, float minutes);              // Sun (day) or Earth (night) icon centred on (cx, cy)
 void  format_clock(char* out, size_t n, float minutes);               // "14:05"
 
+// ---- festival.c: festivals.txt, cutscenes.txt, and when festivals happen --------------------------
+// Festival flags (SaveData.fest_flags)
+#define FF_ANNOUNCED   1      // "today is the ..." notice shown
+#define FF_OPENED      2      // "the festival has begun" notice shown
+#define FF_ATTENDED    4      // you went into the grounds (attendance reputation given)
+#define FF_WARNED      8      // "the finale starts in an hour" notice shown
+#define FF_FINALE      16     // you watched the finale
+#define FF_MISSED      32     // the finale happened without you
+#define FF_LOANER      64     // Wren lent you a rod for the derby
+#define FF_DONE        128    // the activity is done (entered a crop / voted)
+#define FF_OVER        (FF_FINALE | FF_MISSED)
+#define FF_TOLD(i)     (1u << (16 + (i)))   // villager i already talked about it (eve / day; on fest_last_flags: the day after)
+#define FF_TOLD_DAY(i) (1u << (24 + (i)))
+enum { VOTE_NONE, VOTE_GERALD, VOTE_TOBIN };
+
+typedef enum { ACT_NONE, ACT_FISHING, ACT_JUDGING, ACT_HUNT, ACT_CAMPAIGN } FestActivity;
+#define MAX_FESTIVALS   8
+#define FEST_MAX_PROPS  4
+#define FEST_MAX_RIVALS 4
+#define FEST_MAX_HUNT   24
+typedef struct { const char* name; int tile, tx, ty; } FestProp;
+typedef struct {
+	const char* key;            // [key] in festivals.txt; dialogue/cutscene sections start with it
+	u32         hash;
+	const char* name;           // "Lava Fishing Derby"
+	int         host;           // villager index
+	int         chance;         // how likely it is to be picked, relative to the others
+	bool        once;           // only ever happens once
+	int         opens, finale;  // minutes
+	int         activity;       // ACT_*
+	int         hunt_item, hunt_count;
+	int         rivals[FEST_MAX_RIVALS], rival_count, rival_min, rival_max;
+	int         prize[3];       // credits for 1st/2nd/3rd
+	int         trophy;         // thing for 1st place, or -1
+	int         rep;            // reputation for watching the finale
+	int         votes[2];       // Election Day: votes for Gerald and for Tobin before yours
+	bool        gerald;         // Gerald (the rock) comes too: he leaves his spot for the day
+	int         spot_x[MAX_NPCS], spot_y[MAX_NPCS];   // where each villager stands (-1 = stays home)
+	FestProp    props[FEST_MAX_PROPS];
+	int         prop_count;
+} FestivalDef;
+extern FestivalDef festivals[MAX_FESTIVALS];
+extern int         festival_count;
+
+// Cutscenes (cutscenes.txt): a list of commands. who: WHO_PLAYER, WHO_NARRATOR or a villager index.
+typedef enum { CS_WALK, CS_PLACE, CS_FACE, CS_SAY, CS_WAIT, CS_EFFECT, CS_CAMERA, CS_FADE } CsOp;
+enum { WHO_PLAYER = -1, WHO_NARRATOR = -2, WHO_CAMERA_PLAYER = -3 };
+enum { FX_NONE, FX_CONFETTI, FX_EARTHRISE, FX_SPARKLE };
+typedef struct {
+	int         op, who, other;  // other: FACE toward someone (or -100 = a direction in a), FADE in/out, EFFECT id
+	int         a, b;            // tile x/y, direction, or wait frames
+	bool        nowait;          // WALK: start the next command straight away
+	const char* text;            // SAY: the line
+	const char* speaker;         // SAY: name in the name tag (NULL = narration)
+} CsCmd;
+const CsCmd* cutscene_find(const char* name, int* count);   // NULL if there's no such [section]
+
+void               festivals_load(void);                      // called by content_load()
+const FestivalDef* fest_def(const SaveData* st);              // the picked festival (today or tomorrow), or NULL
+bool               fest_is_today(const SaveData* st);
+bool               fest_is_tomorrow(const SaveData* st);
+const FestivalDef* fest_last(const SaveData* st);             // yesterday's festival, or NULL
+bool               fest_schedule(SaveData* st);               // picks the next festival when it's time; true if it did
+bool               fest_gate_open(const SaveData* st);        // the festival gate is open (festival day, from opening time)
+bool               fest_gerald_away(const SaveData* st);      // Gerald's map spot is empty today
+bool               fest_hunt_spot(const SaveData* st, int i, int* tx, int* ty);   // where hunt pickup i is (false if none)
+
 // ---- fishing.c ----------------------------------------------------------------------------------
 typedef enum { FISH_RUNNING, FISH_CAUGHT, FISH_ESCAPED, FISH_CANCELLED } FishResult;
 void       fishing_start(void);
@@ -384,7 +494,8 @@ void       play_start(int slot, const SaveData* s);
 PlayResult play_update(u32 down, u32 held);
 void       play_draw_top(void);
 void       play_draw_bottom(void);
-void       play_save(void);
+void       play_save(void);       // in the background, so the game doesn't stutter
+void       play_save_now(void);   // finished before it returns (leaving the game)
 
 // ---- title.c ------------------------------------------------------------------------------------
 typedef enum { TITLE_STAY, TITLE_PLAY, TITLE_QUIT } TitleResult;

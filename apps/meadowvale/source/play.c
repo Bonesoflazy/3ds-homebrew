@@ -40,6 +40,7 @@ typedef struct {
 	Actor         a;
 	const NpcDef* def;
 	float         home_x, home_y;
+	int           home_facing;   // which way a standing villager faces (their spot at a festival faces down)
 	int           timer;
 	float         vx, vy;
 } Npc;
@@ -63,6 +64,8 @@ static bool     fade_done;   // the map switch / sleep has happened (at the dark
 static float    nap_until;   // minutes
 static bool     bag_view;    // bottom screen shows the bag instead of the map (Y)
 static int      fish_tx, fish_ty;   // the lava tile you cast into
+static bool     npcs_at_fest;       // villagers are standing at their festival spots
+static int      swap_timer;         // frames until villagers next swap gifts at a festival
 
 static const float dir_x[4] = { 0, -1, 1, 0 };
 static const float dir_y[4] = { 1, 0, 0, -1 };
@@ -145,6 +148,58 @@ static bool in_village(int tx)    { return outdoors() && tx >= VILLAGE_MIN_TX; }
 
 static int count_bits(u32 v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
 
+// ---- Festivals (festivals.txt and the schedule are in festival.c; running one is in "Festivals" below) ----
+static const FestivalDef* fest_now(void) { return fest_is_today(&st) ? fest_def(&st) : NULL; }
+
+// In the grounds (south of the festival gate). Standing on the gate itself counts too, so you can always walk out.
+static bool player_in_fest(void)
+{
+	int tx, ty;
+	feet_tile(&player, &tx, &ty);
+	int row = map_fest_gate_row();
+	return outdoors() && row >= 0 && ty >= row && ty < MAP_H && tx >= 0 && tx < MAP_W;
+}
+
+// Today's festival is open and its finale hasn't happened yet
+static bool fest_running(void) { return fest_now() && fest_gate_open(&st) && !(st.fest_flags & FF_OVER); }
+
+// You're at the festival, and its activity is this one
+static bool fest_activity_here(int act)
+{
+	const FestivalDef* f = fest_now();
+	return f && f->activity == act && fest_running() && player_in_fest();
+}
+
+static const FestProp* prop_at(int tx, int ty)
+{
+	const FestivalDef* f = fest_now();
+	if (!f || !outdoors() || !fest_gate_open(&st)) return NULL;
+	for (int i = 0; i < f->prop_count; i++)
+		if (f->props[i].tx == tx && f->props[i].ty == ty) return &f->props[i];
+	return NULL;
+}
+
+static bool has_rod(void) { return (st.upgrades & UPG_ROD) || fest_activity_here(ACT_FISHING); }   // Wren lends one for the derby
+
+// You've done enough of the activity to tell the host you're ready for the finale
+static bool fest_activity_done(void)
+{
+	const FestivalDef* f = fest_now();
+	if (!f) return false;
+	switch (f->activity) {
+	case ACT_JUDGING: case ACT_CAMPAIGN: return st.fest_flags & FF_DONE;
+	case ACT_FISHING: case ACT_HUNT:     return st.fest_score > 0;
+	default:                             return true;
+	}
+}
+
+static int hunt_total(void)
+{
+	int n = 0, x, y;
+	while (n < FEST_MAX_HUNT && fest_hunt_spot(&st, n, &x, &y)) n++;
+	return n;
+}
+
 // ------------------------------------------------------------------------------------------------
 // Collision & movement
 // ------------------------------------------------------------------------------------------------
@@ -157,6 +212,12 @@ static int count_bits(u32 v) { int n = 0; while (v) { n += v & 1; v >>= 1; } ret
 static bool tile_blocks(int tx, int ty)
 {
 	if (map_is_gate(tx, ty)) return st.story < STORY_FARMING;
+	if (map_is_fest_gate(tx, ty)) {   // locked from outside; if any of your feet are on or past it, you can always leave
+		int feet_bottom = (int)floorf((player.y + FOOT_B - 0.01f) / TILE);
+		return !fest_gate_open(&st) && !(outdoors() && feet_bottom >= ty);
+	}
+	if (map_is_gerald(tx, ty) && fest_gerald_away(&st)) return false;                  // he's at the festival
+	if (prop_at(tx, ty)) return true;
 	return map_solid(tx, ty);
 }
 
@@ -252,6 +313,7 @@ typedef struct {
 	Npc*        npc;
 	DialogueEnd on_end;
 	bool        no_meet;          // this chat doesn't count as meeting them
+	bool        quiet;            // cutscene line: don't save when it closes
 } Dialogue;
 
 static Dialogue dlg;
@@ -357,6 +419,7 @@ static void dialogue_finished(void)
 	Npc* n = dlg.npc;
 	DialogueEnd end = dlg.on_end;
 	bool count_meeting = !dlg.no_meet;
+	bool quiet = dlg.quiet;
 	dlg.active = false;
 
 	if (n && count_meeting) {
@@ -376,7 +439,7 @@ static void dialogue_finished(void)
 		st.money    += GIFT_MONEY;
 		toast("Got the farm gate key, %d Starroot seeds and %d credits!", GIFT_SEEDS, GIFT_MONEY);
 	}
-	play_save();
+	if (!quiet) play_save();
 }
 
 static void dialogue_update(u32 down)
@@ -439,9 +502,10 @@ static void notice(const char* text)
 // ------------------------------------------------------------------------------------------------
 // Menus: talking to villagers (chat / sell / gift / shop) and the nap menu. Long lists scroll.
 // ------------------------------------------------------------------------------------------------
-typedef enum { MENU_TALK, MENU_SELL, MENU_GIFT, MENU_NAP } MenuMode;
-typedef enum { OPT_CHAT, OPT_SELL, OPT_GIFT, OPT_SHOP, OPT_BYE, OPT_THING, OPT_SELL_ALL, OPT_BACK, OPT_NAP, OPT_NAP_EVENING } OptKind;
-typedef struct { OptKind kind; int index; char label[64]; bool enabled; int icon; } MenuOpt;
+typedef enum { MENU_TALK, MENU_SELL, MENU_GIFT, MENU_NAP, MENU_ENTRY, MENU_VOTE } MenuMode;
+typedef enum { OPT_CHAT, OPT_SELL, OPT_GIFT, OPT_SHOP, OPT_BYE, OPT_THING, OPT_SELL_ALL, OPT_BACK, OPT_NAP, OPT_NAP_EVENING,
+              OPT_FEST_ENTER, OPT_FEST_VOTE, OPT_FEST_READY, OPT_VOTE } OptKind;
+typedef struct { OptKind kind; int index; char label[64]; bool enabled; int icon; u32 qty; } MenuOpt;   // qty: how many to sell
 #define MAX_OPTS 24
 
 static struct {
@@ -457,7 +521,7 @@ static MenuOpt* add_opt(OptKind kind, int index, bool enabled, int icon, const c
 {
 	if (menu.count >= MAX_OPTS) return NULL;
 	MenuOpt* o = &menu.opts[menu.count++];
-	o->kind = kind; o->index = index; o->enabled = enabled; o->icon = icon;
+	o->kind = kind; o->index = index; o->enabled = enabled; o->icon = icon; o->qty = 0;
 	va_list ap;
 	va_start(ap, fmt);
 	vsnprintf(o->label, sizeof(o->label), fmt, ap);
@@ -502,6 +566,13 @@ static void menu_build_talk(Npc* n)
 	menu_reset(MENU_TALK, n, n->def->name);
 	add_opt(OPT_CHAT, 0, true, -1, "Chat");
 
+	const FestivalDef* f = fest_now();   // the festival host has the activity and the finale
+	if (f && n == &npcs[f->host] && npcs_at_fest && fest_running() && player_in_fest()) {
+		if (f->activity == ACT_JUDGING && !(st.fest_flags & FF_DONE))  add_opt(OPT_FEST_ENTER, 0, true, -1, "Enter a crop in the fair");
+		if (f->activity == ACT_CAMPAIGN && !(st.fest_flags & FF_DONE)) add_opt(OPT_FEST_VOTE, 0, true, -1, "Cast your vote");
+		if (fest_activity_done()) add_opt(OPT_FEST_READY, 0, true, -1, "I'm ready for the finale!");
+	}
+
 	if (sellable_count() > 0 && n->def->no_money) {
 		add_opt(OPT_SELL, 0, false, -1, "Sell goods  (%s has no money)", n->def->name);
 	} else if (sellable_count() > 0) {
@@ -529,6 +600,23 @@ static void menu_build_talk(Npc* n)
 	add_opt(OPT_BYE, 0, true, -1, "Bye");
 }
 
+// Item rows in the Sell menu show how many will be sold; the selected row gets < > for Left/Right.
+static void sell_labels(void)
+{
+	Npc* n = menu.npc;
+	for (int i = 0; i < menu.count; i++) {
+		MenuOpt* o = &menu.opts[i];
+		if (o->kind != OPT_THING) continue;
+		int t = o->index;
+		unsigned long have = thing_have(&st, t), q = o->qty;
+		const char* fav = t < NUM_CROPS && t == n->def->favorite_crop ? "  (favorite!)" : "";
+		if (i == menu.sel)
+			snprintf(o->label, sizeof(o->label), "%s  < %lu > of %lu  %d cr%s", thing_name(t), q, have, sell_price(n, t, q), fav);
+		else
+			snprintf(o->label, sizeof(o->label), "%s  %lu of %lu  %d cr%s", thing_name(t), q, have, sell_price(n, t, q), fav);
+	}
+}
+
 static void menu_build_sell(Npc* n)
 {
 	char title[40];
@@ -540,11 +628,11 @@ static void menu_build_sell(Npc* n)
 	for (int t = 0; t < thing_total(); t++) {
 		u32 have = thing_have(&st, t);
 		if (!have || thing_sell(t) <= 0) continue;
-		bool fav = t < NUM_CROPS && t == n->def->favorite_crop;
-		add_opt(OPT_THING, t, true, thing_icon(t), "%s x%lu  %d cr%s", thing_name(t), (unsigned long)have,
-		        sell_price(n, t, have), fav ? "  (favorite!)" : "");
+		MenuOpt* o = add_opt(OPT_THING, t, true, thing_icon(t), "%s", thing_name(t));
+		if (o) o->qty = have;   // starts at the whole stack: A sells it all, Left/Right picks fewer
 	}
 	add_opt(OPT_BACK, 0, true, -1, "Back");
+	sell_labels();
 }
 
 static void menu_build_gift(Npc* n)
@@ -567,11 +655,389 @@ static void menu_build_nap(void)
 	add_opt(OPT_BACK, 0, true, -1, "Never mind");
 }
 
+// ------------------------------------------------------------------------------------------------
+// Festivals: what villagers say about them, the host's activity, villager gift swaps, and the finale.
+// Which festival happens when is festival.c; what each one is, is romfs/festivals.txt.
+// Lines are in dialogue.txt: [<festival>.<what>.<villager>], falling back to [<festival>.<what>] and [festival.<what>].
+// ------------------------------------------------------------------------------------------------
+static void fest_vars(const FestivalDef* f)
+{
+	char t[16];
+	talk_var("festival", "%s", f->name);
+	format_clock(t, sizeof(t), f->opens);
+	talk_var("opens", "%s", t);
+	format_clock(t, sizeof(t), f->finale);
+	talk_var("finale", "%s", t);
+	talk_var("host", "%s", npc_defs[f->host].name);
+	talk_var("score", "%ld", (long)st.fest_score);
+	if (f->activity == ACT_HUNT && f->hunt_item >= 0) {
+		talk_var("item", "%s", thing_plural(f->hunt_item));
+		talk_var("total", "%d", hunt_total());
+	}
+	if (f->activity == ACT_JUDGING && st.fest_entry > 0) talk_var("entry", "%s", thing_name(st.fest_entry - 1));
+}
+
+// Finds [<festival>.<what>.<villager>], then [<festival>.<what>], then [festival.<what>]. False if none exist.
+static bool fest_section(const FestivalDef* f, const char* what, const char* npc_key, char* sec, size_t cap)
+{
+	if (npc_key) {
+		snprintf(sec, cap, "%s.%s.%s", f->key, what, npc_key);
+		if (talk_find(sec) >= 0) return true;
+	}
+	snprintf(sec, cap, "%s.%s", f->key, what);
+	if (talk_find(sec) >= 0) return true;
+	snprintf(sec, cap, "festival.%s", what);
+	return talk_find(sec) >= 0;
+}
+
+static bool fest_say(Npc* n, const FestivalDef* f, const char* what)
+{
+	char sec[96];
+	if (!fest_section(f, what, n->def->key, sec, sizeof(sec))) return false;
+	fest_vars(f);
+	talk_var("npc", "%s", n->def->name);
+	say(n->def->name, n, sec, END_NONE);
+	return true;
+}
+
+// One-line narration (or a toast if something's on screen)
+static void fest_notice(const FestivalDef* f, const char* what)
+{
+	char sec[96], text[320];
+	const char* line;
+	if (!fest_section(f, what, NULL, sec, sizeof(sec))) return;
+	int s = talk_find(sec);
+	if (talk_lines(s, talk_pick(s), &line, 1) < 1) return;
+	fest_vars(f);
+	talk_expand(line, text, sizeof(text));
+	notice(text);
+}
+
+// The first time you talk to a villager on festival eve, festival day (before it starts) and the day after,
+// they talk about it instead of opening the menu. True if they did.
+static bool fest_news(Npc* n)
+{
+	int i = n - npcs;
+	const FestivalDef* f = fest_def(&st);
+	if (f && fest_is_tomorrow(&st) && !(st.fest_flags & FF_TOLD(i))) {
+		st.fest_flags |= FF_TOLD(i);
+		return fest_say(n, f, "announce");
+	}
+	if (f && fest_is_today(&st) && !npcs_at_fest && !(st.fest_flags & FF_OVER) && !(st.fest_flags & FF_TOLD_DAY(i))) {
+		st.fest_flags |= FF_TOLD_DAY(i);
+		return fest_say(n, f, "today");
+	}
+	const FestivalDef* last = fest_last(&st);
+	if (last && !(st.fest_last_flags & FF_TOLD(i))) {
+		st.fest_last_flags |= FF_TOLD(i);
+		return fest_say(n, last, (st.fest_last_flags & FF_FINALE) ? "after" : "missed");
+	}
+	return false;
+}
+
+// Chat at the festival grounds
+static bool fest_chat(Npc* n)
+{
+	const FestivalDef* f = fest_now();
+	if (!f || !npcs_at_fest || !player_in_fest()) return false;
+	return fest_say(n, f, (st.fest_flags & FF_OVER) ? "afterparty" : "chat");
+}
+
+static void menu_build_entry(Npc* n)
+{
+	menu_reset(MENU_ENTRY, n, "Enter which crop?");
+	for (int t = 0; t < NUM_CROPS; t++) {
+		u32 have = thing_have(&st, t);
+		if (have) add_opt(OPT_THING, t, true, thing_icon(t), "%s  (have %lu)", thing_name(t), (unsigned long)have);
+	}
+	if (menu.count == 0) add_opt(OPT_BACK, 0, true, -1, "You don't have any crops with you");
+	else                 add_opt(OPT_BACK, 0, true, -1, "Back");
+}
+
+static void menu_build_vote(Npc* n)
+{
+	menu_reset(MENU_VOTE, n, "Vote for the next elder");
+	add_opt(OPT_VOTE, VOTE_GERALD, true, -1, "Gerald (a rock)");
+	add_opt(OPT_VOTE, VOTE_TOBIN, true, -1, "Tobin (the current elder)");
+	add_opt(OPT_BACK, 0, true, -1, "Not yet");
+}
+
+// Harvest Fair: the judges like pricier crops, with a bit of luck
+static void enter_crop(Npc* n, int t)
+{
+	const FestivalDef* f = fest_now();
+	if (!f || !thing_add(&st, t, -1)) return;
+	st.fest_entry = t + 1;
+	st.fest_score = thing_sell(t) + rand() % 11;
+	st.fest_flags |= FF_DONE;
+	if (!fest_say(n, f, "entered")) toast("You entered your %s in the %s!", thing_name(t), f->name);
+}
+
+static void cast_vote(Npc* n, int vote)
+{
+	const FestivalDef* f = fest_now();
+	if (!f) return;
+	st.fest_entry = vote;
+	st.fest_flags |= FF_DONE;
+	if (!fest_say(n, f, vote == VOTE_GERALD ? "voted_gerald" : "voted_tobin")) toast("You cast your vote.");
+}
+
+// Villagers give each other little presents (just for show; a toast now and then while you're at the festival)
+static void gift_swap(const FestivalDef* f)
+{
+	int s = talk_find("festival.swap"), who[MAX_NPCS], n = 0;
+	for (int i = 0; i < num_npcs; i++) if (f->spot_x[i] >= 0) who[n++] = i;
+	if (s < 0 || n < 2 || toast_timer > 0) return;
+	int a = rand() % n, b = rand() % (n - 1);
+	if (b >= a) b++;
+	talk_var("giver", "%s", npcs[who[a]].def->name);
+	talk_var("receiver", "%s", npcs[who[b]].def->name);
+	talk_var("item", "%s", thing_name(rand() % thing_total()));
+	const char* line;
+	char text[256];
+	if (talk_lines(s, talk_pick(s), &line, 1) < 1) return;
+	talk_expand(line, text, sizeof(text));
+	toast("%s", text);
+}
+
+// ---- Cutscenes (cutscenes.txt) ----
+#define CS_WALK_SPEED 0.9f   // art pixels per frame
+typedef void (*CutsceneEnd)(void);
+static struct {
+	bool         active;
+	const CsCmd* cmds;
+	int          count, pc, wait;
+	int          walk_wait;                  // walker the script is waiting on (-1 = none)
+	float        fade, fade_to;              // black overlay, 0..1
+	bool         cam_fixed;
+	float        cam_x, cam_y, cam_tx, cam_ty;   // camera centre, in art pixels
+	CutsceneEnd  on_end;
+} cs;
+static struct { bool on; float x, y; } walkers[MAX_NPCS + 1];   // [0] = you, [1 + i] = villager i
+static struct { int kind, frames, total; } fx;                    // screen effect; can outlast the cutscene
+
+static Actor* cs_actor(int who) { return who == WHO_PLAYER ? &player : (who >= 0 && who < num_npcs) ? &npcs[who].a : NULL; }
+static Actor* walker_actor(int w) { return w == 0 ? &player : &npcs[w - 1].a; }
+
+static void fx_start(int kind)
+{
+	fx.kind  = kind;
+	fx.total = fx.frames = kind == FX_EARTHRISE ? 1200 : kind == FX_CONFETTI ? 420 : kind == FX_SPARKLE ? 300 : 0;
+}
+
+static void cutscene_start(const CsCmd* cmds, int count, CutsceneEnd on_end)
+{
+	memset(&cs, 0, sizeof(cs));
+	memset(walkers, 0, sizeof(walkers));
+	cs.active    = true;
+	cs.cmds      = cmds;
+	cs.count     = count;
+	cs.on_end    = on_end;
+	cs.walk_wait = -1;
+	cs.cam_x     = player.x + 8;
+	cs.cam_y     = player.y + 8;
+	menu.active  = false;
+	player.moving = false;
+}
+
+static void cutscene_end(void)
+{
+	for (int w = 0; w <= num_npcs; w++) {   // anyone still walking arrives
+		if (!walkers[w].on) continue;
+		Actor* a = walker_actor(w);
+		a->x = walkers[w].x;
+		a->y = walkers[w].y;
+		walkers[w].on = false;
+	}
+	player.moving = false;
+	for (int i = 0; i < num_npcs; i++) npcs[i].a.moving = false;
+	cs.active = false;
+	if (cs.on_end) cs.on_end();
+}
+
+static void cutscene_update(u32 down)
+{
+	// Walkers: straight lines, across then down (scripts pick open ground)
+	for (int w = 0; w <= num_npcs; w++) {
+		if (!walkers[w].on) continue;
+		Actor* a = walker_actor(w);
+		float dx = walkers[w].x - a->x, dy = walkers[w].y - a->y;
+		if (fabsf(dx) > 0.01f) {
+			float m = fminf(CS_WALK_SPEED, fabsf(dx));
+			a->x += dx > 0 ? m : -m;
+			a->facing = dx > 0 ? DIR_RIGHT : DIR_LEFT;
+			a->walk_dist += m;
+			a->moving = true;
+		} else if (fabsf(dy) > 0.01f) {
+			float m = fminf(CS_WALK_SPEED, fabsf(dy));
+			a->y += dy > 0 ? m : -m;
+			a->facing = dy > 0 ? DIR_DOWN : DIR_UP;
+			a->walk_dist += m;
+			a->moving = true;
+		} else {
+			a->x = walkers[w].x;
+			a->y = walkers[w].y;
+			a->moving = false;
+			walkers[w].on = false;
+		}
+	}
+	if (cs.fade < cs.fade_to)      cs.fade = fminf(cs.fade_to, cs.fade + 1.0f / 30);
+	else if (cs.fade > cs.fade_to) cs.fade = fmaxf(cs.fade_to, cs.fade - 1.0f / 30);
+	float ctx = cs.cam_fixed ? cs.cam_tx : player.x + 8, cty = cs.cam_fixed ? cs.cam_ty : player.y + 8;
+	if (cs.fade >= 0.999f) { cs.cam_x = ctx; cs.cam_y = cty; }   // cut while the screen is black
+	else { cs.cam_x += (ctx - cs.cam_x) * 0.08f; cs.cam_y += (cty - cs.cam_y) * 0.08f; }
+
+	if (dlg.active) { dialogue_update(down); return; }
+	if (cs.wait > 0) { cs.wait--; return; }
+	if (cs.walk_wait >= 0 && walkers[cs.walk_wait].on) return;
+	cs.walk_wait = -1;
+	if (cs.fade != cs.fade_to) return;
+
+	while (cs.pc < cs.count) {
+		const CsCmd* c = &cs.cmds[cs.pc++];
+		Actor* a = cs_actor(c->who);
+		int w = c->who == WHO_PLAYER ? 0 : c->who + 1;
+		switch (c->op) {
+		case CS_SAY:
+			dialogue_open(c->speaker, &c->text, 1, NULL, END_NONE);
+			dlg.quiet = true;
+			return;
+		case CS_WAIT:
+			cs.wait = c->a;
+			return;
+		case CS_WALK:
+			if (!a) break;
+			walkers[w].on = true;
+			walkers[w].x  = c->a * TILE;
+			walkers[w].y  = c->b * TILE;
+			if (!c->nowait) { cs.walk_wait = w; return; }
+			break;
+		case CS_PLACE:
+			if (!a) break;
+			walkers[w].on = false;
+			a->x = c->a * TILE;
+			a->y = c->b * TILE;
+			a->moving = false;
+			break;
+		case CS_FACE:
+			if (!a) break;
+			if (c->other == -100) a->facing = c->a;
+			else { Actor* b = cs_actor(c->other); if (b) face_toward(a, b->x - a->x, b->y - a->y); }
+			break;
+		case CS_EFFECT:
+			fx_start(c->other);
+			break;
+		case CS_CAMERA:
+			cs.cam_fixed = c->other != WHO_CAMERA_PLAYER;
+			cs.cam_tx = c->a * TILE + 8;
+			cs.cam_ty = c->b * TILE + 8;
+			break;
+		case CS_FADE:
+			cs.fade_to = c->other ? 1 : 0;
+			return;
+		}
+	}
+	cutscene_end();
+}
+
+// ---- The finale ----
+static int fin_place;   // your place in the results (0 = didn't take part)
+
+static const char* ordinal(int n)
+{
+	static const char* const s[] = { "no", "1st", "2nd", "3rd", "4th", "5th", "6th" };
+	return n >= 0 && n <= 6 ? s[n] : "last";
+}
+
+static void fest_finale_end(void)
+{
+	const FestivalDef* f = fest_def(&st);
+	st.fest_flags |= FF_FINALE;
+	st.fest_watched++;
+	if (!f) { play_save(); return; }
+	int money = fin_place >= 1 && fin_place <= 3 ? f->prize[fin_place - 1] : 0;
+	st.money += money;
+	bool trophy = fin_place == 1 && f->trophy >= 0;
+	bool got = trophy && thing_add(&st, f->trophy, 1);
+	char msg[192];
+	if (money > 0 && got)  snprintf(msg, sizeof(msg), "%s place! You won %d credits and a %s.", ordinal(fin_place), money, thing_name(f->trophy));
+	else if (money > 0)    snprintf(msg, sizeof(msg), "%s place! You won %d credits%s.", ordinal(fin_place), money, trophy ? " (your bag was too full for the prize)" : "");
+	else                   snprintf(msg, sizeof(msg), "That was the %s. What a day!", f->name);
+	change_rep(f->rep, msg);
+	play_save();
+}
+
+// Works out the results, then plays [<festival>.finale.<result>] (or [<festival>.finale]) from cutscenes.txt.
+// Results: win / place / lose / none (didn't take part); Election Day: gerald / tobin / none (your vote).
+static void fest_finale_start(void)
+{
+	const FestivalDef* f = fest_now();
+	if (!f || (st.fest_flags & FF_OVER) || cs.active) return;
+	fest_vars(f);
+	const char* result = "";
+	fin_place = 0;
+	if (f->activity == ACT_CAMPAIGN) {
+		talk_var("gerald_votes", "%d", f->votes[0] + (st.fest_entry == VOTE_GERALD));
+		talk_var("tobin_votes", "%d", f->votes[1] + (st.fest_entry == VOTE_TOBIN));
+		result = st.fest_entry == VOTE_GERALD ? "gerald" : st.fest_entry == VOTE_TOBIN ? "tobin" : "none";
+	} else if (f->activity != ACT_NONE) {
+		int best = st.fest_score, best_who = -1, place = 1;   // best_who -1 = you (ties go to you)
+		for (int r = 0; r < f->rival_count; r++) {
+			int lo = f->rival_min, hi = f->rival_max > lo ? f->rival_max : lo;
+			int s = lo + rand() % (hi - lo + 1);
+			if (s > st.fest_score) place++;
+			if (s > best) { best = s; best_who = f->rivals[r]; }
+		}
+		fin_place = st.fest_score > 0 ? place : 0;
+		talk_var("winner", "%s", best_who < 0 ? "you" : npc_defs[best_who].name);
+		talk_var("best", "%d", best);
+		talk_var("place", "%s", ordinal(fin_place));
+		talk_var("prize", "%d", fin_place >= 1 && fin_place <= 3 ? f->prize[fin_place - 1] : 0);
+		result = fin_place == 1 ? "win" : fin_place >= 2 && fin_place <= 3 ? "place" : fin_place ? "lose" : "none";
+	}
+	char name[64];
+	int count = 0;
+	const CsCmd* cmds = NULL;
+	if (result[0]) {
+		snprintf(name, sizeof(name), "%s.finale.%s", f->key, result);
+		cmds = cutscene_find(name, &count);
+		if (!cmds && !strcmp(result, "none")) {   // no "didn't take part" version: use the losing one
+			snprintf(name, sizeof(name), "%s.finale.lose", f->key);
+			cmds = cutscene_find(name, &count);
+		}
+	}
+	if (!cmds) {
+		snprintf(name, sizeof(name), "%s.finale", f->key);
+		cmds = cutscene_find(name, &count);
+	}
+	if (cmds) cutscene_start(cmds, count, fest_finale_end);
+	else      fest_finale_end();
+}
+
+// The festival gate is locked: say when it opens
+static void fest_gate_locked(void)
+{
+	const FestivalDef* f = fest_def(&st);
+	char clock[16];
+	if (f && fest_is_today(&st)) {
+		format_clock(clock, sizeof(clock), f->opens);
+		toast("The gate opens at %s for the %s.", clock, f->name);
+	} else if (f && fest_is_tomorrow(&st)) {
+		toast("The festival gate is locked. Tomorrow is the %s!", f->name);
+	} else if (tuning.fest_every > 0 && st.story >= STORY_FARMING) {
+		u32 next = (st.day / tuning.fest_every + 1) * tuning.fest_every;
+		toast("The festival gate is locked. The next festival is on day %lu.", (unsigned long)next);
+	} else {
+		toast("The festival gate is locked.");
+	}
+}
+
 // What a villager says when you Chat: a random entry from the section that fits the situation.
 static void chat(Npc* n)
 {
 	int tier = rep_tier(st.reputation);
 	bool rocks_active = (st.quests & Q_ROCKS_OFFERED) && !(st.quests & Q_ROCKS_DONE);
+	if (fest_chat(n)) return;   // at the festival grounds, everyone talks about the festival
 	if (st.nights_awake > 0 && npc_has(n, "tired"))                          npc_say(n, "tired");
 	else if (n == &npcs[PIP_INDEX] && rocks_active && rand() % 2)             npc_say(n, "rocks_reminder");
 	else if (tier <= TIER_WARY)                                               npc_say(n, "wary");
@@ -597,14 +1063,15 @@ static void notice_tiredness(Npc* n)
 	}
 }
 
-// Sell one kind of thing (t >= 0) or everything sellable (t = -1)
-static void sell_goods(Npc* n, int only)
+// Sell one kind of thing (t >= 0) or everything sellable (t = -1). amount: how many of that thing (0 = all you have).
+static void sell_goods(Npc* n, int only, u32 amount)
 {
 	int total = 0, count = 0;
 	bool favorite = false;
 	for (int t = 0; t < thing_total(); t++) {
 		if (only >= 0 && t != only) continue;
 		u32 have = thing_have(&st, t);
+		if (only >= 0 && amount > 0 && amount < have) have = amount;
 		if (!have || thing_sell(t) <= 0) continue;
 		total += sell_price(n, t, have);
 		count += have;
@@ -644,10 +1111,16 @@ static void give_gift(Npc* n, int t)
 	if (npc_has(n, special)) npc_say(n, special);
 	else npc_say(n, r == 2 ? "gift_love" : r == 1 ? "gift_like" : r == 0 ? "gift_neutral" : "gift_hate");
 
-	char why[96];
+	char why[160];
 	if (r == 2)      snprintf(why, sizeof(why), "%s loved your gift!", n->def->name);
 	else if (r == 1) snprintf(why, sizeof(why), "%s liked your gift.", n->def->name);
 	else if (r == 0) snprintf(why, sizeof(why), "%s accepted your gift.", n->def->name);
+	// Festival gifts count for more: a bonus on top that the daily cap doesn't limit
+	int bonus = (r >= 1 && npcs_at_fest && player_in_fest()) ? tuning.fest_gift_bonus : 0;
+	if (bonus > 0) {
+		st.reputation = st.reputation + bonus > REP_MAX ? REP_MAX : st.reputation + bonus;
+		snprintf(why + strlen(why), sizeof(why) - strlen(why), " Festival gift: +%d extra!", bonus);
+	}
 	gain_rep(delta, why);
 	play_save();
 }
@@ -678,9 +1151,20 @@ static void menu_update(u32 down)
 	if (menu.sel < menu.scroll) menu.scroll = menu.sel;
 	if (menu.sel >= menu.scroll + MENU_ROWS) menu.scroll = menu.sel - MENU_ROWS + 1;
 
+	if (menu.mode == MENU_SELL) {   // Left/Right: how many of the selected item to sell (hold to repeat, wraps around)
+		MenuOpt* o = &menu.opts[menu.sel];
+		u32 rep = hidKeysDownRepeat();
+		u32 have = o->kind == OPT_THING ? thing_have(&st, o->index) : 0;
+		if (have > 0) {
+			if (rep & (KEY_DLEFT | KEY_CPAD_LEFT))   o->qty = o->qty > 1 ? o->qty - 1 : have;
+			if (rep & (KEY_DRIGHT | KEY_CPAD_RIGHT)) o->qty = o->qty < have ? o->qty + 1 : 1;
+		}
+		sell_labels();   // also moves the < > to the newly selected row
+	}
+
 	Npc* n = menu.npc;
 	if (down & KEY_B) {
-		if ((menu.mode == MENU_SELL || menu.mode == MENU_GIFT) && n) menu_build_talk(n);
+		if ((menu.mode == MENU_SELL || menu.mode == MENU_GIFT || menu.mode == MENU_ENTRY || menu.mode == MENU_VOTE) && n) menu_build_talk(n);
 		else menu.active = false;
 		return;
 	}
@@ -713,12 +1197,27 @@ static void menu_update(u32 down)
 	}
 	case OPT_SELL_ALL:
 		menu.active = false;
-		sell_goods(n, -1);
+		sell_goods(n, -1, 0);
 		break;
 	case OPT_THING:
 		menu.active = false;
-		if (menu.mode == MENU_SELL) sell_goods(n, o->index);
-		else                        give_gift(n, o->index);
+		if (menu.mode == MENU_SELL)       sell_goods(n, o->index, o->qty);
+		else if (menu.mode == MENU_ENTRY) enter_crop(n, o->index);
+		else                              give_gift(n, o->index);
+		break;
+	case OPT_FEST_ENTER:
+		menu_build_entry(n);
+		break;
+	case OPT_FEST_VOTE:
+		menu_build_vote(n);
+		break;
+	case OPT_VOTE:
+		menu.active = false;
+		cast_vote(n, o->index);
+		break;
+	case OPT_FEST_READY:
+		menu.active = false;
+		fest_finale_start();
 		break;
 	case OPT_BACK:
 		if (menu.mode == MENU_NAP || !n) menu.active = false;
@@ -818,6 +1317,22 @@ static void pick_up_forage(void)
 	toast("Picked up: %s  (have %lu)", items[it].name, (unsigned long)thing_have(&st, t));
 }
 
+// Hunt festivals: walk over a pickup in the grounds to collect it (it goes in your bag)
+static void pick_up_hunt(void)
+{
+	const FestivalDef* f = fest_now();
+	if (!f || f->activity != ACT_HUNT || !fest_running() || !player_in_fest()) return;
+	int ftx, fty, x, y;
+	feet_tile(&player, &ftx, &fty);
+	for (int i = 0; i < FEST_MAX_HUNT && fest_hunt_spot(&st, i, &x, &y); i++) {
+		if (x != ftx || y != fty || (st.fest_found & (1u << i))) continue;
+		if (!thing_add(&st, f->hunt_item, 1)) { if (toast_timer <= 0) toast("Your bag is full!"); return; }
+		st.fest_found |= 1u << i;
+		st.fest_score++;
+		toast("Found a %s! (%ld of %d)", thing_name(f->hunt_item), (long)st.fest_score, hunt_total());
+	}
+}
+
 static bool rocks_quest_active(void) { return (st.quests & Q_ROCKS_OFFERED) && !(st.quests & Q_ROCKS_DONE); }
 
 static int rocks_greeted_count(void)
@@ -830,6 +1345,7 @@ static int rocks_greeted_count(void)
 // Rocks only respond during Pip's quest. Gerald responds any time after you've met him.
 static bool rock_targetable(int tx, int ty)
 {
+	if (map_is_gerald(tx, ty) && fest_gerald_away(&st)) return false;   // his spot is empty: he's at the festival
 	if (map_is_gerald(tx, ty) && (st.quests & Q_GERALD_MET)) return true;
 	if (map_is_aaron(tx, ty)) return true;   // always: he has nothing to hide (or say)
 	return rocks_quest_active() && map_rock(tx, ty) >= 0;
@@ -881,7 +1397,12 @@ static void fishing_tick(u32 down)
 	int t = NUM_CROPS + caught;
 	if (!thing_add(&st, t, 1)) { toast("Your bag is full! You let the %s go.", items[caught].name); return; }
 	st.fish_caught++;
-	toast("%s  (have %lu)", msg, (unsigned long)thing_have(&st, t));
+	if (fest_activity_here(ACT_FISHING)) {   // the derby counts every fish caught at the festival
+		st.fest_score++;
+		toast("%s  Derby catch #%ld!", msg, (long)st.fest_score);
+	} else {
+		toast("%s  (have %lu)", msg, (unsigned long)thing_have(&st, t));
+	}
 	if (!(st.quests & Q_FIRST_FISH)) {
 		st.quests |= Q_FIRST_FISH;
 		say(NULL, NULL, "fish.first_catch", END_NONE);
@@ -893,14 +1414,15 @@ static void fishing_tick(u32 down)
 // ------------------------------------------------------------------------------------------------
 // Interaction: what is directly in front of the player?
 // ------------------------------------------------------------------------------------------------
-typedef enum { TGT_NONE, TGT_NPC, TGT_SIGN, TGT_FARM, TGT_DOOR, TGT_GATE, TGT_BED, TGT_MESS, TGT_NOTE, TGT_ROCK, TGT_LAVA } TargetKind;
-typedef struct { TargetKind kind; Npc* npc; int tx, ty; } Target;
+typedef enum { TGT_NONE, TGT_NPC, TGT_SIGN, TGT_FARM, TGT_DOOR, TGT_GATE, TGT_BED, TGT_MESS, TGT_NOTE, TGT_ROCK, TGT_LAVA,
+               TGT_PROP, TGT_FEST_GATE } TargetKind;
+typedef struct { TargetKind kind; Npc* npc; int tx, ty; const FestProp* prop; } Target;
 
 static Target target;
 
 static Target find_target(void)
 {
-	Target t = { TGT_NONE, NULL, 0, 0 };
+	Target t = { TGT_NONE, NULL, 0, 0, NULL };
 	float cx = player.x + 8, cy = player.y + 13;            // centre of the feet
 	float fx = cx + dir_x[player.facing] * TALK_REACH;
 	float fy = cy + dir_y[player.facing] * TALK_REACH;
@@ -919,8 +1441,10 @@ static Target find_target(void)
 		float nx = npcs[i].a.x + 8, ny = npcs[i].a.y + 13;
 		if (fabsf(fx - nx) < 10 && fabsf(fy - ny) < 10) { t.kind = TGT_NPC; t.npc = &npcs[i]; return t; }
 	}
+	if ((t.prop = prop_at(t.tx, t.ty))) { t.kind = TGT_PROP; return t; }
 	int tile = map_tile(t.tx, t.ty);
 	if (tile == T_SIGN && map_sign_text(t.tx, t.ty))              t.kind = TGT_SIGN;
+	else if (map_is_fest_gate(t.tx, t.ty) && tile_blocks(t.tx, t.ty)) t.kind = TGT_FEST_GATE;
 	else if (map_is_home_door(t.tx, t.ty))                        t.kind = TGT_DOOR;
 	else if (map_is_gate(t.tx, t.ty) && st.story < STORY_FARMING) t.kind = TGT_GATE;
 	else if (rock_targetable(t.tx, t.ty))                         t.kind = TGT_ROCK;
@@ -969,6 +1493,8 @@ static void talk_to(Npc* n)
 		st.quests |= Q_WREN_FISH;
 		npc_say(n, "first_fish");
 		change_rep(tuning.wren_fish_rep, "Wren is (secretly) very impressed.");
+	} else if (fest_news(n)) {
+		// told you about tomorrow's / today's / yesterday's festival
 	} else {
 		notice_tiredness(n);
 		menu_build_talk(n);
@@ -1001,8 +1527,21 @@ static void interact(Target t)
 	case TGT_ROCK:
 		greet_rock(t.tx, t.ty);
 		break;
+	case TGT_PROP: {
+		const FestivalDef* f = fest_now();
+		char sec[96];
+		if (f && fest_section(f, "prop", t.prop->name, sec, sizeof(sec))) { fest_vars(f); say(NULL, NULL, sec, END_NONE); }
+		break;
+	}
+	case TGT_FEST_GATE:
+		fest_gate_locked();
+		break;
 	case TGT_LAVA:
-		if (!(st.upgrades & UPG_ROD)) { toast("The lava bubbles. You'd need a heat-proof rod to fish here... Wren might have one."); break; }
+		if (!has_rod()) { toast("The lava bubbles. You'd need a heat-proof rod to fish here... Wren might have one."); break; }
+		if (!(st.upgrades & UPG_ROD) && !(st.fest_flags & FF_LOANER)) {
+			st.fest_flags |= FF_LOANER;
+			toast("Wren lends you a heat-proof rod for the derby. Face the lava and press A!");
+		}
 		fish_tx = t.tx;
 		fish_ty = t.ty;
 		fishing_start();
@@ -1043,8 +1582,12 @@ void play_start(int slot, const SaveData* s)
 	memset(&dlg, 0, sizeof(dlg));
 	memset(&menu, 0, sizeof(menu));
 	memset(&prompt, 0, sizeof(prompt));
+	memset(&cs, 0, sizeof(cs));
+	memset(&fx, 0, sizeof(fx));
 	fishing_cancel();
 	map_set(st.map_id);
+	npcs_at_fest = false;
+	swap_timer   = 60 * 20;
 
 	player = (Actor){ st.px, st.py, (int)st.facing, PLAYER_SHEET, 0, false };
 	if (hits_map(player.x, player.y)) {   // e.g. the map was edited since this save was made
@@ -1058,21 +1601,32 @@ void play_start(int slot, const SaveData* s)
 	for (int i = 0; i < num_npcs; i++) {
 		const NpcDef* d = &npc_defs[i];
 		npcs[i] = (Npc){ .a = { d->tx * TILE, d->ty * TILE, d->facing, d->sheet, 0, false },
-		                 .def = d, .home_x = d->tx * TILE, .home_y = d->ty * TILE, .timer = 60 + i * 37 };
+		                 .def = d, .home_x = d->tx * TILE, .home_y = d->ty * TILE, .home_facing = d->facing, .timer = 60 + i * 37 };
 	}
 
 	if (st.forage_day != st.day) forage_spawn(&st);   // new world, or a save from before foraging existed
 	if (st.story == STORY_ARRIVED) say(NULL, NULL, "story.intro", END_INTRO);
 }
 
-void play_save(void)
+static void save_position(void)
 {
 	st.px     = player.x;
 	st.py     = player.y;
 	st.facing = player.facing;
 	st.map_id = map_current();
-	if (save_write(save_slot, &st) && toast_timer <= 0) toast("World saved");
 	autosave_timer = AUTOSAVE_FRAMES;
+}
+
+void play_save(void)
+{
+	save_position();
+	if (save_write_async(save_slot, &st) && toast_timer <= 0) toast("World saved");
+}
+
+void play_save_now(void)
+{
+	save_position();
+	if (!save_write(save_slot, &st)) toast("Couldn't save the world! Is the SD card OK?");
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1135,7 +1689,7 @@ static void update_player(u32 held)
 		}
 		if (!outdoors() && map_tile(ntx, nty) == T_EXIT) start_fade(FADE_EXIT_HOME);
 	}
-	if (outdoors()) pick_up_forage();
+	if (outdoors()) { pick_up_forage(); pick_up_hunt(); }
 }
 
 static void update_npc(Npc* n)
@@ -1147,7 +1701,7 @@ static void update_npc(Npc* n)
 			// Stationary villagers just glance around now and then
 			n->timer = 120 + rand() % 180;
 			if (rand() % 3 == 0) n->a.facing = rand() % 4;
-			else                 n->a.facing = n->def->facing;
+			else                 n->a.facing = n->home_facing;
 		} else if (rand() % 2 == 0) {
 			n->vx = n->vy = 0;                      // pause
 			n->timer = 50 + rand() % 70;
@@ -1212,6 +1766,84 @@ static void check_pests(void)
 	if (n > 0) toast("Moon-mites landed on %d crop%s! Shoo them off (A) or they won't grow tonight.", n, n == 1 ? "" : "s");
 }
 
+// Villagers to their festival spots (at_fest) or back home. False (and nobody moves) if someone would land on you.
+static bool place_villagers(bool at_fest)
+{
+	const FestivalDef* f = fest_def(&st);
+	int tx[MAX_NPCS], ty[MAX_NPCS];
+	for (int i = 0; i < num_npcs; i++) {
+		bool there = at_fest && f && f->spot_x[i] >= 0;
+		tx[i] = there ? f->spot_x[i] : npcs[i].def->tx;
+		ty[i] = there ? f->spot_y[i] : npcs[i].def->ty;
+		if (outdoors() && boxes_overlap(tx[i] * TILE, ty[i] * TILE, player.x, player.y)) return false;
+	}
+	for (int i = 0; i < num_npcs; i++) {
+		Npc* n = &npcs[i];
+		bool there = at_fest && f && f->spot_x[i] >= 0;
+		n->a.x = n->home_x = tx[i] * TILE;
+		n->a.y = n->home_y = ty[i] * TILE;
+		n->a.facing = n->home_facing = there ? DIR_DOWN : n->def->facing;
+		n->a.moving = false;
+		n->vx = n->vy = 0;
+		n->timer = 60 + i * 37;
+	}
+	npcs_at_fest = at_fest;
+	return true;
+}
+
+// Villagers are at the festival from opening time until the finale. Afterwards they stay until you leave the grounds.
+static bool villagers_should_gather(void)
+{
+	if (!fest_now() || !fest_gate_open(&st)) return false;
+	if (!(st.fest_flags & FF_OVER)) return true;
+	return npcs_at_fest && player_in_fest();
+}
+
+static void festival_tick(bool busy)
+{
+	fest_schedule(&st);   // picks the next festival the day before (cheap when there's nothing to do)
+	if (busy || cs.active || fade_timer > 0) return;
+	bool gather = villagers_should_gather();
+	if (gather != npcs_at_fest) place_villagers(gather);
+
+	const FestivalDef* f = fest_now();
+	if (!f) return;
+	bool here = player_in_fest();
+	if (!(st.fest_flags & FF_ANNOUNCED) && st.minutes >= SUNRISE) {
+		st.fest_flags |= FF_ANNOUNCED;
+		if (st.minutes < f->opens) { fest_notice(f, "morning"); return; }
+	}
+	if (!(st.fest_flags & FF_OPENED) && fest_gate_open(&st)) {
+		st.fest_flags |= FF_OPENED | FF_ANNOUNCED;
+		if (!(st.fest_flags & FF_OVER)) { fest_notice(f, "opened"); return; }
+	}
+	if ((st.fest_flags & FF_OVER) || !fest_gate_open(&st)) return;
+	if (here && !(st.fest_flags & FF_ATTENDED)) {
+		st.fest_flags |= FF_ATTENDED;
+		char why[96];
+		snprintf(why, sizeof(why), "Everyone's glad you came to the %s.", f->name);
+		change_rep(tuning.fest_attend_rep, why);
+		fest_notice(f, "welcome");   // the host explains the activity
+		return;
+	}
+	if (!(st.fest_flags & FF_WARNED) && st.minutes >= f->finale - 60 && st.minutes < f->finale) {
+		st.fest_flags |= FF_WARNED;
+		fest_notice(f, here ? "soon_here" : "soon");
+		return;
+	}
+	if (st.minutes >= f->finale) {
+		if (here) { fest_finale_start(); return; }
+		st.fest_flags |= FF_MISSED;
+		fest_notice(f, "missed_now");
+		play_save();
+		return;
+	}
+	if (here && npcs_at_fest && --swap_timer <= 0) {
+		swap_timer = 60 * (35 + rand() % 40);
+		gift_swap(f);
+	}
+}
+
 static const char* const pause_items[] = { "Resume", "Save & return to title", "Save & quit" };
 #define PAUSE_COUNT 3
 
@@ -1232,14 +1864,23 @@ PlayResult play_update(u32 down, u32 held)
 		if (down & (KEY_B | KEY_START)) paused = false;
 		if (down & KEY_A) {
 			paused = false;
-			if (pause_sel == 1) { play_save(); return PLAY_TO_TITLE; }
-			if (pause_sel == 2) { play_save(); return PLAY_QUIT; }
+			if (pause_sel == 1) { play_save_now(); return PLAY_TO_TITLE; }
+			if (pause_sel == 2) { play_save_now(); return PLAY_QUIT; }
 		}
 		return PLAY_CONTINUE;
 	}
 
 	if (down & KEY_START) { paused = true; pause_sel = 0; return PLAY_CONTINUE; }
 	if (down & KEY_Y) bag_view = !bag_view;
+
+	if (fx.frames > 0 && !(fx.kind == FX_EARTHRISE && cs.active && fx.frames <= 121)) fx.frames--;   // Earth stays up until the finale ends
+	if (cs.active) {   // cutscene: no control, the clock stops, villagers do as the script says
+		player.moving = false;
+		cutscene_update(down);
+		st.play_frames++;
+		frame++;
+		return PLAY_CONTINUE;
+	}
 
 	bool busy = dlg.active || menu.active || prompt.active || fishing_active();
 	if (dlg.active) {
@@ -1285,9 +1926,11 @@ PlayResult play_update(u32 down, u32 held)
 	}
 	check_pests();
 	check_reputation_events();
+	festival_tick(dlg.active || menu.active || prompt.active || fishing_active());
 	st.play_frames++;
 	frame++;
 	if (--autosave_timer <= 0) play_save();
+	if (save_take_failure()) toast("Couldn't save the world! Is the SD card OK?");
 	return PLAY_CONTINUE;
 }
 
@@ -1343,12 +1986,56 @@ static void draw_prompt(void)
 	}
 }
 
+// Cutscene screen effects (drawn in screen space, over the map)
+static void draw_effects(void)
+{
+	if (fx.frames <= 0 || fx.kind == FX_NONE) return;
+	float t = 1.0f - (float)fx.frames / fx.total;   // 0 -> 1 over the effect
+	if (fx.kind == FX_CONFETTI) {
+		const u32 cols[5] = { C2D_Color32(255, 216, 107, 255), C2D_Color32(255, 110, 140, 255), C2D_Color32(120, 220, 250, 255),
+		                      C2D_Color32(140, 230, 120, 255), C2D_Color32(200, 150, 255, 255) };
+		int age = fx.total - fx.frames;
+		float alpha = fx.frames < 60 ? fx.frames / 60.0f : 1.0f;
+		for (int i = 0; i < 70; i++) {
+			u32 h = (u32)i * 2654435761u;
+			float speed = 0.8f + (h >> 24) / 255.0f * 1.4f;
+			float x = (h % TOP_W) + sinf((age + i * 13) * 0.05f) * 10;
+			float y = fmodf(age * speed + ((h >> 8) % 260), 260) - 20;
+			u32 c = cols[i % 5];
+			C2D_DrawRectSolid(x, y, 0, 4, 3, (c & 0x00FFFFFF) | ((u32)(255 * alpha) << 24));
+		}
+	} else if (fx.kind == FX_SPARKLE) {
+		for (int i = 0; i < 30; i++) {
+			u32 h = (u32)(i + 7) * 2246822519u;
+			float x = h % TOP_W, y = (h >> 9) % 150;
+			float a = sinf(t * 18 + i) * 0.5f + 0.5f;
+			if (fx.frames < 60) a *= fx.frames / 60.0f;
+			u32 c = C2D_Color32(255, 250, 200, (u8)(230 * a));
+			C2D_DrawRectSolid(x - 3, y, 0, 7, 1, c);
+			C2D_DrawRectSolid(x, y - 3, 0, 1, 7, c);
+		}
+	} else if (fx.kind == FX_EARTHRISE) {
+		// Earth climbs over the horizon (the top of the screen is "the sky"), holds, then fades as the effect ends
+		float rise = fminf(t / 0.35f, 1.0f);
+		rise = 1 - (1 - rise) * (1 - rise);   // ease out
+		float a = cs.active || fx.frames > 120 ? 1.0f : fx.frames / 120.0f;
+		float cx = TOP_W / 2, cy = 200 - rise * 140;
+		C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(8, 10, 40, (u8)(90 * a * rise)));
+		for (int r = 5; r >= 1; r--)
+			C2D_DrawCircleSolid(cx, cy, 0, 40 + r * 9, C2D_Color32(90, 150, 255, (u8)(28 * a)));
+		C2D_ImageTint tint;
+		C2D_AlphaImageTint(&tint, a);
+		draw_icon(ICON_EARTH, cx - 40, cy - 40, 5, &tint);
+	}
+}
+
 void play_draw_top(void)
 {
-	// Camera centred on the player, clamped to the map (small maps are centred on screen)
+	// Camera centred on the player (or where a cutscene points it), clamped to the map (small maps are centred on screen)
 	int mw = map_w() * TILE * SCALE, mh = map_h() * TILE * SCALE;
-	int camx = (int)roundf(player.x * SCALE) + TILE * SCALE / 2 - TOP_W / 2;
-	int camy = (int)roundf(player.y * SCALE) + TILE * SCALE / 2 - TOP_H / 2;
+	float ccx = cs.active ? cs.cam_x : player.x + 8, ccy = cs.active ? cs.cam_y : player.y + 8;
+	int camx = (int)roundf(ccx * SCALE) - TOP_W / 2;
+	int camy = (int)roundf(ccy * SCALE) - TOP_H / 2;
 	if (mw <= TOP_W) camx = (mw - TOP_W) / 2;
 	else             camx = camx < 0 ? 0 : camx > mw - TOP_W ? mw - TOP_W : camx;
 	if (mh <= TOP_H) camy = (mh - TOP_H) / 2;
@@ -1369,6 +2056,21 @@ void play_draw_top(void)
 			float bob = sinf((frame + i * 23) * 0.07f) * 1.5f;
 			C2D_DrawImageAt(tile_img[items[it].icon], x, y + bob, 0, NULL, SCALE, SCALE);
 		}
+	}
+
+	// Festival props (Gerald on the stage...) and hunt pickups
+	const FestivalDef* fest = fest_now();
+	if (fest && outdoors() && fest_gate_open(&st)) {
+		const int ts = TILE * SCALE;
+		for (int i = 0; i < fest->prop_count; i++)
+			C2D_DrawImageAt(tile_img[fest->props[i].tile], fest->props[i].tx * ts - camx, fest->props[i].ty * ts - camy, 0, NULL, SCALE, SCALE);
+		int x, y;
+		if (fest->activity == ACT_HUNT && fest_running())
+			for (int i = 0; i < FEST_MAX_HUNT && fest_hunt_spot(&st, i, &x, &y); i++) {
+				if (st.fest_found & (1u << i)) continue;
+				float bob = sinf((frame + i * 31) * 0.08f) * 1.5f;
+				C2D_DrawImageAt(tile_img[thing_icon(fest->hunt_item)], x * ts - camx, y * ts - camy + bob, 0, NULL, SCALE, SCALE);
+			}
 	}
 
 	draw_lighting(camx, camy, frame, st.minutes, light);   // tiles only; characters get a matching tint below
@@ -1407,14 +2109,17 @@ void play_draw_top(void)
 
 	// "A" bubble over whatever you can talk to / read / open / use
 	bool bubble = target.kind != TGT_NONE && target.kind != TGT_FARM && target.kind != TGT_MESS &&
-	              (target.kind != TGT_LAVA || (st.upgrades & UPG_ROD));
-	if (bubble && !dlg.active && !menu.active && !prompt.active && !paused && !fishing_active()) {
+	              (target.kind != TGT_LAVA || has_rod());
+	if (bubble && !dlg.active && !menu.active && !prompt.active && !paused && !fishing_active() && !cs.active) {
 		float wx = target.npc ? target.npc->a.x + 8 : target.tx * TILE + 8;
 		float wy = target.npc ? target.npc->a.y : target.ty * TILE + 2;
 		float bob = sinf(frame * 0.15f) * 2;
 		float bx = wx * SCALE - camx, by = wy * SCALE - camy - 8 + bob;
 		draw_icon(ICON_A, bx - 8, by - 8, 1, NULL);
 	}
+
+	draw_effects();
+	if (cs.active && cs.fade > 0.001f) C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(0, 0, 0, (u8)(255 * fminf(cs.fade, 1))));
 
 	// Dialogue box
 	if (dlg.active) {
@@ -1462,6 +2167,30 @@ void play_draw_top(void)
 		} else if (a > 0.9f && fade_kind == FADE_NAP) {
 			draw_text("Zzz...", TOP_W / 2, TOP_H / 2 - 14, 0.8f, COL_PAPER, C2D_AlignCenter);
 		}
+	}
+}
+
+// The objective line on festival day
+static void fest_goal(const FestivalDef* f, char* buf, size_t n)
+{
+	char opens[16], fin[16];
+	format_clock(opens, sizeof(opens), f->opens);
+	format_clock(fin, sizeof(fin), f->finale);
+	const char* host = npc_defs[f->host].name;
+	if (!fest_gate_open(&st)) { snprintf(buf, n, "Today: the %s! Opens %s (south of Tobin's)", f->name, opens); return; }
+	if (!player_in_fest())    { snprintf(buf, n, "%s: finale at %s at the festival grounds", f->name, fin); return; }
+	switch (f->activity) {
+	case ACT_FISHING:  snprintf(buf, n, "Derby: %ld fish so far. Finale %s (or tell %s you're ready)", (long)st.fest_score, fin, host); break;
+	case ACT_HUNT:     snprintf(buf, n, "Found %ld of %d %s. Finale %s", (long)st.fest_score, hunt_total(), thing_plural(f->hunt_item), fin); break;
+	case ACT_JUDGING:
+		if (st.fest_entry) snprintf(buf, n, "Entered: %s. Judging at %s (or tell %s you're ready)", thing_name(st.fest_entry - 1), fin, host);
+		else               snprintf(buf, n, "Enter a crop with %s before the judging at %s", host, fin);
+		break;
+	case ACT_CAMPAIGN:
+		if (st.fest_entry) snprintf(buf, n, "You voted. Results at %s (or tell %s you're ready)", fin, host);
+		else               snprintf(buf, n, "Hear everyone out, then vote with %s. Results at %s", host, fin);
+		break;
+	default:           snprintf(buf, n, "The %s finale is at %s", f->name, fin); break;
 	}
 }
 
@@ -1549,6 +2278,12 @@ void play_draw_bottom(void)
 			for (int i = 0; i < MAX_FORAGE; i++)   // forage: tiny sparkles
 				if (st.story >= STORY_FARMING && st.forage[i].active)
 					C2D_DrawRectSolid(mx + st.forage[i].x * mt + mt / 2 - 1, mapy + st.forage[i].y * mt + mt / 2 - 1, 0, 2, 2, C2D_Color32(150, 240, 255, 255));
+			const FestivalDef* hf = fest_now();   // festival hunt pickups: gold sparkles
+			int hx, hy;
+			if (hf && hf->activity == ACT_HUNT && fest_running())
+				for (int i = 0; i < FEST_MAX_HUNT && fest_hunt_spot(&st, i, &hx, &hy); i++)
+					if (!(st.fest_found & (1u << i)))
+						C2D_DrawRectSolid(mx + hx * mt + mt / 2 - 1, mapy + hy * mt + mt / 2 - 1, 0, 2, 2, COL_GOLD);
 			for (int i = 0; i < num_npcs; i++) {
 				if (!npc_present(i)) continue;
 				float px = mx + (npcs[i].a.x + 8) / TILE * mt, py = mapy + (npcs[i].a.y + 12) / TILE * mt;
@@ -1589,8 +2324,14 @@ void play_draw_bottom(void)
 		// Objective / hint
 		const char* goal = buf;
 		int mess = home_mess_count(&st);
+		const FestivalDef* gf = fest_def(&st);
+		bool told = gf && fest_is_tomorrow(&st) && (st.fest_flags & 0x00FF0000u);   // a villager mentioned it
 		if (st.story < STORY_FARMING)
 			goal = "Goal: find the colony elder, Tobin, in the village";
+		else if (gf && fest_is_today(&st) && !(st.fest_flags & FF_OVER))
+			fest_goal(gf, buf, sizeof(buf));
+		else if (told && !(st.day_flags & DF_SALES) && (frame / 300) % 2)
+			snprintf(buf, sizeof(buf), "Tomorrow: the %s!", gf->name);
 		else if (!outdoors() && mess > 0)
 			snprintf(buf, sizeof(buf), "Chores: %d mess%s to tidy (spotless house = well rested)", mess, mess == 1 ? "" : "es");
 		else if (!outdoors())
