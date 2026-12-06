@@ -117,6 +117,12 @@ New maps must be added to the extract step in `maps/check_map.sh`.
   ICON_MORE, ICON_SUN, ICON_EARTH, ICON_CURSOR` (2x, over a tile), `ICON_COIN` via `draw_icon()`. Text colours come from
   `romfs/ui_colors.txt` (defaults in gfx.c). Use `draw_panel`/`ui_colors`, not raw rects, for new UI. `art/add_ui.ps1` paints default
   cells only where empty (backs up first).
+- **HOME Menu icon and banner** (`meta/icon.png` 48×48, `meta/banner.png` 256×128) are built from the sprite sheets by
+  `art/make_banner_icon.ps1`. It reads `gfx/*.png` without writing them, and backs up the old meta images to `art/backup/`.
+  The banner shows the house, the farm, the player, Pip, Wren, lava and the title; the icon shows a ripe star crop with Earth behind it.
+  Scenes are laid out at 1x, then scaled 2x. `-OutDir <folder>` writes a preview elsewhere without a backup. Rerun it after sprite
+  changes, then rebuild. PowerShell gotcha: type function parameters `[int]`, or a negative argument like `-3` arrives as text.
+  The author shown on the HOME Menu is `APP_AUTHOR` in the Makefile (Noelle).
 
 ## Planned next
 **Update 2 (after the user tests update 1):** festivals in a new town square (a separate map like the house, so the farm array size

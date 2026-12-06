@@ -45,7 +45,8 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   and replace by exact `index()` matches that must occur once. **Never** put `$1` in a double-quoted string passed as a sub argument:
   Perl fills it in before the match, so the matched text is silently deleted (this once dropped 12 lines from a source file).
 - **PowerShell 5.1** misreads `.ps1` files that contain non-ASCII characters (→, –, ×) unless saved as UTF-8 *with* BOM. Keep generated
-  scripts ASCII, or use the Edit tool for CLAUDE.md changes.
+  scripts ASCII, or use the Edit tool for CLAUDE.md changes. Give PowerShell functions `[int]` parameters for numbers: an
+  untyped `-3` argument arrives as the string "-3", so `$x + $i` concatenates instead of adding.
 - **citro2d:** `C2D_Color32()` is not a constant expression, so static colour tables need a macro that packs
   the bytes yourself (e.g. `#define RGBA_CONST(r,g,b,a) ((u32)(r) | ((u32)(g) << 8) | ((u32)(b) << 16) | ((u32)(a) << 24))`). Tint sprites with `C2D_PlainImageTint`.
 - **RomFS text files** edited on Windows may start with a UTF-8 BOM and use CRLF line endings; parsers must skip both.
