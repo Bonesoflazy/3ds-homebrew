@@ -1,0 +1,15 @@
+# Game settings. A # starts a comment.
+
+first_dream = garden     # the dream you start in on day 1 (a file name in dreams/, without .txt)
+day_minutes = 8          # how long a night of dreaming lasts before it fades out (can be a fraction, like 0.5)
+
+# The heart monitor (bottom screen, left), in beats per minute. The heart drifts toward
+#   heart_rest - (dream's calm x heart_uneasy) - (dream's bright x heart_dark) + walking/running
+# so an uneasy, dark dream sets it racing and a calm, bright one slows it (mood is in each dream file).
+heart_rest   = 62     # in a dream with mood 0 0, standing still
+heart_uneasy = 2      # per point of mood on the calm/uneasy axis
+heart_dark   = 1      # per point on the bright/dark axis
+heart_walk   = 8      # added while walking
+heart_run    = 22     # added while running (instead of heart_walk)
+heart_link   = 25     # a jolt when you fall into another dream; it fades over several seconds
+heart_fall   = 60     # the most a long fall off an edge adds

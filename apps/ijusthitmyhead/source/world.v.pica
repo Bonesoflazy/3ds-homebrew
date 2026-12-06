@@ -1,0 +1,53 @@
+; World vertex shader: transform, pass the texture coordinate and colour through, and work out per-vertex fog
+; (like PS1 games did). The fog amount goes out in the colour's alpha as "how much of the surface is left":
+; 1 = no fog, 0 = all sky colour. Texture stage 1 in render.c blends toward the sky colour with it.
+
+; Uniforms
+.fvec projection[4], modelView[4]
+.fvec fogParam            ; x = fog start (tiles), y = 1 / (fog end - fog start)
+
+; Constants
+.constf myconst(0.0, 1.0, -1.0, 0.5)
+.alias  zeros myconst.xxxx
+.alias  ones  myconst.yyyy
+
+; Outputs
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+; Inputs
+.alias inpos v0
+.alias intex v1
+.alias inclr v2
+
+.proc main
+	; r0 = (inpos, 1)
+	mov r0.xyz, inpos
+	mov r0.w,   ones
+
+	; r1 = modelView * r0 (position relative to the eye; the eye looks down -z)
+	dp4 r1.x, modelView[0], r0
+	dp4 r1.y, modelView[1], r0
+	dp4 r1.z, modelView[2], r0
+	dp4 r1.w, modelView[3], r0
+
+	; outpos = projection * r1
+	dp4 outpos.x, projection[0], r1
+	dp4 outpos.y, projection[1], r1
+	dp4 outpos.z, projection[2], r1
+	dp4 outpos.w, projection[3], r1
+
+	mov outtc0, intex
+
+	; fog = clamp((distance - start) / (end - start), 0, 1), where distance = -r1.z
+	add r2.x, -fogParam.x, -r1.z
+	mul r2.x, fogParam.y, r2.x
+	max r2.x, zeros, r2.x
+	min r2.x, ones, r2.x
+
+	mov outclr.xyz, inclr.xyz
+	add outclr.w, ones, -r2.x
+
+	end
+.end

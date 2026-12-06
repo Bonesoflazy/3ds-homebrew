@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dream Maker - I Just Hit My Head</title>
+<style>
+:root {
+	--bg: #15111f; --panel: #1e1830; --panel2: #262040; --line: #352b4d; --text: #efe8ff; --dim: #9c92b8;
+	--accent: #ff6a8a; --good: #6cffa8; --warn: #ffd85a; --bad: #ff5a6a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px "Segoe UI", Arial, sans-serif; }
+button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
+button { padding: 3px 9px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.on { background: #4a2e52; border-color: var(--accent); }
+button.primary { background: #5a2a40; border-color: var(--accent); }
+input, select { padding: 2px 5px; max-width: 100%; }
+input[type=number] { width: 62px; }
+input[type=color] { width: 34px; height: 24px; padding: 0 2px; vertical-align: middle; }
+input[type=checkbox] { vertical-align: middle; }
+label { color: var(--dim); }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 12px 0 6px; font-weight: 600; }
+h2:first-child { margin-top: 0; }
+
+header { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header .title { font-weight: 700; font-size: 15px; margin-right: 8px; }
+header .title small { color: var(--dim); font-weight: 400; }
+header .sep { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+#dreamSelect { min-width: 230px; }
+#folderName { color: var(--dim); }
+#saveState { margin-left: auto; color: var(--dim); }
+#saveState.dirty { color: var(--warn); }
+
+main { display: grid; grid-template-columns: 280px 1fr 300px; height: calc(100% - 44px - 24px); }
+aside { overflow-y: auto; padding: 10px; background: var(--panel); }
+#left { border-right: 1px solid var(--line); }
+#right { border-left: 1px solid var(--line); }
+#center { display: flex; flex-direction: column; min-width: 0; }
+footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* welcome / open folder */
+#welcome { position: fixed; inset: 44px 0 0 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 5; }
+#welcome .box { max-width: 520px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 22px 26px; line-height: 1.5; }
+#welcome h1 { margin: 0 0 10px; font-size: 20px; }
+#welcome code { background: var(--panel2); padding: 1px 5px; border-radius: 3px; }
+
+/* palette */
+#palette { display: flex; flex-direction: column; gap: 3px; max-height: 40vh; overflow-y: auto; padding-right: 4px; }
+.tile { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+.tile:hover { background: var(--panel2); }
+.tile.sel { border-color: var(--accent); background: #2e2342; }
+.tile canvas { width: 32px; height: 32px; image-rendering: pixelated; border-radius: 3px; flex: none; }
+.tile .ch { font: 700 16px Consolas, monospace; width: 16px; text-align: center; flex: none; }
+.tile .desc { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .desc b { color: var(--text); font-weight: 600; }
+.tile .count { font-size: 11px; color: var(--dim); }
+.tile .bad { color: var(--bad); font-weight: 700; }
+
+/* tile editor */
+#tileEditor { margin-top: 6px; }
+.row { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.row > label:first-child { width: 72px; flex: none; }
+.hint { color: var(--dim); font-size: 11.5px; line-height: 1.4; margin: 3px 0 8px; }
+.pic { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 2px; }
+.pic canvas { width: 24px; height: 24px; image-rendering: pixelated; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { background: #3a2a4c; border: 1px solid var(--line); border-radius: 10px; padding: 1px 4px 1px 9px; display: inline-flex; align-items: center; gap: 4px; }
+.chip.missing { border-color: var(--bad); color: var(--bad); }
+.chip button { border: none; background: none; padding: 0 4px; color: var(--dim); }
+#chEdit { width: 34px; text-align: center; font: 700 15px Consolas, monospace; }
+
+/* picture picker */
+#picker { position: fixed; z-index: 10; background: var(--panel); border: 1px solid var(--dim); border-radius: 6px; padding: 8px;
+	max-width: 420px; max-height: 70vh; overflow-y: auto; box-shadow: 0 6px 24px #000a; display: none; }
+#picker .grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+#picker .opt { width: 74px; text-align: center; cursor: pointer; padding: 4px 2px; border-radius: 4px; border: 1px solid transparent; font-size: 11px; }
+#picker .opt:hover { background: var(--panel2); }
+#picker .opt.sel { border-color: var(--accent); }
+#picker canvas { width: 48px; height: 48px; image-rendering: pixelated; display: block; margin: 0 auto 2px; }
+#picker .opt.add { border: 1px dashed var(--line); color: var(--dim); }
+#picker .plus { width: 48px; height: 48px; margin: 0 auto 2px; font: 300 34px/48px "Segoe UI"; color: var(--dim); }
+
+/* center */
+.tabs { display: flex; gap: 2px; padding: 6px 10px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+.tabs button { border-radius: 5px 5px 0 0; border-bottom: none; }
+.tabs button.on { background: var(--bg); border-color: var(--line); }
+.toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.toolbar .grp { display: flex; align-items: center; gap: 4px; }
+.toolbar .grp + .grp { padding-left: 8px; border-left: 1px solid var(--line); }
+.toolbar button { padding: 2px 7px; }
+#mapWrap { flex: 1; overflow: auto; padding: 24px; position: relative; }
+#map { display: block; margin: auto; box-shadow: 0 0 0 1px var(--line); cursor: crosshair; }
+#graphWrap { flex: 1; position: relative; overflow: hidden; display: none; }
+#graph { position: absolute; inset: 0; }
+#graphHelp { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 12px; line-height: 1.5; max-width: 560px; pointer-events: none; }
+
+/* right */
+#moodChart { display: block; margin: 4px auto; cursor: crosshair; border-radius: 4px; }
+#problems { list-style: none; padding: 0; margin: 0; }
+#problems li { padding: 4px 6px; margin: 2px 0; border-left: 3px solid var(--warn); background: #2a2235; font-size: 12px; cursor: pointer; }
+#problems li.bad { border-color: var(--bad); }
+#problems li.ok { border-color: var(--good); cursor: default; }
+#help { color: var(--dim); font-size: 12px; line-height: 1.5; }
+#help b { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+	<div class="title">Dream Maker <small>I Just Hit My Head</small></div>
+	<button id="openBtn">Open folder...</button>
+	<span id="folderName"></span>
+	<div class="sep"></div>
+	<select id="dreamSelect" title="The dream you're editing"></select>
+	<button id="newBtn" title="Start a new dream">New</button>
+	<button id="dupBtn" title="Copy this dream under a new name">Duplicate</button>
+	<button id="renameBtn" title="Change this dream's file name (links to it are updated)">Rename</button>
+	<button id="deleteBtn" title="Delete this dream's file">Delete</button>
+	<div class="sep"></div>
+	<button id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+	<button id="redoBtn" title="Redo (Ctrl+Y)">Redo</button>
+	<span id="saveState"></span>
+	<button id="saveBtn" class="primary" title="Save every changed dream (Ctrl+S)">Save</button>
+</header>
+
+<div id="welcome">
+	<div class="box">
+		<h1>Dream Maker</h1>
+		<p>Paint dreams for <b>I Just Hit My Head</b>, choose where everything leads, and see all your dreams at once.</p>
+		<p>Click <b>Open folder...</b> and choose the <code>apps\ijusthitmyhead</code> folder (the one with
+		<code>romfs</code> and <code>gfx</code> inside, above this <code>tools</code> folder). The browser asks once
+		whether the page may edit it.</p>
+		<p id="reopenRow" style="display:none"><button id="reopenBtn" class="primary"></button></p>
+		<p class="hint">Works in Chrome and Edge. Your dreams are the text files in <code>romfs\dreams</code>; this page edits
+		those same files, so you can still open them in a text editor too.</p>
+	</div>
+</div>
+
+<main>
+	<aside id="left">
+		<h2>Tiles <span class="hint">(click one, then paint)</span></h2>
+		<div id="palette"></div>
+		<div class="row"><button id="newTileBtn">+ New tile kind</button></div>
+		<div id="tileEditor"></div>
+	</aside>
+
+	<section id="center">
+		<div class="tabs">
+			<button id="tabMap" class="on">Map</button>
+			<button id="tabGraph">Where dreams lead</button>
+		</div>
+		<div id="mapTools">
+			<div class="toolbar">
+				<div class="grp">
+					<button data-tool="brush" class="on" title="Paint cells (B)">Brush</button>
+					<button data-tool="rect" title="Fill a rectangle (R)">Rectangle</button>
+					<button data-tool="fill" title="Flood-fill an area of the same tile (F)">Fill</button>
+					<button data-tool="pick" title="Pick up the tile under the cursor (I, or right-click with any tool)">Pick</button>
+				</div>
+				<div class="grp">
+					<button id="zoomOut" title="Zoom out (-)">-</button>
+					<span id="zoomLabel"></span>
+					<button id="zoomIn" title="Zoom in (+)">+</button>
+				</div>
+				<div class="grp">
+					<label><input type="checkbox" data-layer="objects" checked> objects</label>
+					<label><input type="checkbox" data-layer="roofs" checked> roofs</label>
+					<label><input type="checkbox" data-layer="letters"> letters</label>
+					<label><input type="checkbox" data-layer="heights"> heights</label>
+					<label><input type="checkbox" data-layer="grid" checked> grid</label>
+				</div>
+			</div>
+			<div class="toolbar">
+				<div class="grp"><span id="sizeLabel"></span></div>
+				<div class="grp">rows
+					<button data-resize="top+">+ top</button><button data-resize="top-">- top</button>
+					<button data-resize="bottom+">+ bottom</button><button data-resize="bottom-">- bottom</button>
+				</div>
+				<div class="grp">columns
+					<button data-resize="left+">+ left</button><button data-resize="left-">- left</button>
+					<button data-resize="right+">+ right</button><button data-resize="right-">- right</button>
+				</div>
+			</div>
+		</div>
+		<div id="mapWrap"><canvas id="map"></canvas></div>
+		<div id="graphWrap">
+			<canvas id="graph"></canvas>
+			<div id="graphHelp">Each box is a dream; an arrow means touching something there takes you to the other dream
+				(the label says what). Dashed arrows go to <i>any other dream</i>, picked at random. <b>☾</b> marks where night 1
+				begins; later nights begin in a dream picked by your mood. Drag boxes to arrange them; click one to open it, or
+				click an arrow's label to edit that tile.</div>
+		</div>
+	</section>
+
+	<aside id="right">
+		<h2>This dream</h2>
+		<div id="settings"></div>
+		<h2>Problems</h2>
+		<ul id="problems"></ul>
+		<h2>How to</h2>
+		<div id="help">
+			<b>Paint:</b> pick a tile on the left, then click or drag on the map. Right-click picks up the tile under the cursor.
+			<b>Empty</b> is nothing at all: a gap you can't walk into (or fall into, if edges are set to fall).<br>
+			<b>Heights:</b> you can step up 0.4 or less; anything higher is a wall. Thick dark lines on the map are walls,
+			thin light ones are steps.<br>
+			<b>Leading somewhere:</b> give a tile kind a destination under <i>Leads to</i>. Touching it (bumping the wall,
+			touching its object, or stepping on it) takes you there.<br>
+			<b>Pictures</b> are the PNGs in <code>gfx\textures</code> (walls, floors) and <code>gfx\objects</code> (things
+			that stand up). Add a PNG there, rebuild, and reopen this page to use it.<br>
+			<b>Try it:</b> Save, double-click <code>build_cia.bat</code>, and copy <code>ijusthitmyhead.cia</code> to your 3DS.
+		</div>
+	</aside>
+</main>
+<footer id="status">Open the app folder to begin.</footer>
+<div id="picker"></div>
+<script src="dream_maker.js"></script>
+</body>
+</html>

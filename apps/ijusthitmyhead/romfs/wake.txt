@@ -1,0 +1,15 @@
+# What the top screen says when you wake up. One line each; a random one is picked.
+# Lines starting with "fall:" are only used after you fell out of a dream (and the
+# others only after the night faded out by itself).
+
+You wake up. Your head is still throbbing.
+The ceiling looks the same as yesterday.
+You wake up with the taste of pennies in your mouth.
+Morning. The bump on your head hasn't gone down.
+You wake up and forget almost all of it.
+Something was calling your name. You can't remember the voice.
+You wake up facing the wall, though you fell asleep facing the door.
+
+fall: You jolt awake, gripping the sheets.
+fall: You fell. You always wake up before you land.
+fall: Your whole body twitches and you're awake.

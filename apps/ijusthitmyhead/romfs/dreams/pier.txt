@@ -1,0 +1,42 @@
+# Pier over Nothing: a narrow wooden pier lit by lamps, hanging in an empty teal sky.
+# Someone is waiting at the far end.
+# (The format is explained at the top of garden.txt.)
+
+name   = Pier over Nothing
+sky    = 0E2630
+fog    = 6 24
+light  = D8ECFF
+facing = north
+mood   = 3 -3
+edges  = fall         # walk off the pier and you fall (and wake up)
+
+tile =  height 0  top boards
+tile @  height 0  top boards  spawn
+tile L  height 0  top boards  object lamp      size 0.75
+tile b  height 0  top boards  object chair     size 0.6
+tile S  height 0  top boards  object stranger  size 0.55  link garden,hallway
+
+map:
+     =====
+    L=====L
+     ==S==
+     =====
+     =b=b=
+      ===
+      L=L
+       =
+       =
+       =
+      L=L
+       =
+       =
+       =
+      L=L
+       =
+       =
+       =
+      L=L
+      ===
+      =@=
+      ===
+end

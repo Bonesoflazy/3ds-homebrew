@@ -147,6 +147,10 @@ export LIBPATHS	:=	$(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 export _3DSXDEPS	:=	$(if $(NO_SMDH),,$(OUTPUT).smdh)
 
+# The .3dsx carries the RomFS inside it, but the template only rebuilds it when the code changes: without this, an
+# edited text file (or any romfs/ file) silently ships stale in the .3dsx. (make cia always repacks, so the .cia was fine.)
+export ROMFS_DEPS	:=	$(if $(ROMFS),$(shell find $(CURDIR)/$(ROMFS) -type f 2>/dev/null))
+
 ifeq ($(strip $(ICON)),)
 	icons := $(wildcard *.png)
 	ifneq (,$(findstring $(TARGET).png,$(icons)))
@@ -217,7 +221,7 @@ else
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-$(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS)
+$(OUTPUT).3dsx	:	$(OUTPUT).elf $(_3DSXDEPS) $(ROMFS_DEPS)
 
 $(OFILES_SOURCES) : $(HFILES)
 

@@ -1,0 +1,97 @@
+# ======================================================================================
+#  A dream. Every dream is one text file like this in romfs/dreams/; its file name
+#  (without .txt) is how links refer to it. Lines starting with # are comments; a #
+#  after a space starts a comment too (except right after "tile", where it can be the
+#  tile's character).
+#  The easy way: double-click tools\dream_maker.bat to paint dreams in your browser.
+# ======================================================================================
+#
+# SETTINGS
+#   name   = what the bottom screen calls this place
+#   sky    = background colour, also the colour things fade into in the distance
+#            (6 hex digits RRGGBB, no #). Arriving here fades in from this colour.
+#   fog    = start end: distance in tiles where fading starts, and where it's complete
+#   light  = colour every surface is multiplied by (FFFFFF = as painted, 8090FF = moonlit)
+#   facing = which way you face when you arrive: north (up the map), east, south or west
+#   mood   = calm bright: where this dream sits on the mood chart, each from -10 to 10
+#            (calm: -10 = uneasy .. 10 = calm; bright: -10 = dark .. 10 = bright).
+#            Each day's dot is the average of the dreams you were in, by time spent,
+#            and the next night tends to start in a dream near your recent days.
+#   edges  = solid (default): empty spaces in the map are walls of nothing.
+#            fall: you can walk off into them, and falling wakes you up.
+#
+# TILES: one line per kind of tile, then use its character in the map.
+#   tile <char>  height H  top TEXTURE  side TEXTURE  [more words, below]
+#     height   how high the top is. 0 = ground, 1 = one tile up, negative = sunken.
+#              You can walk up a step of 0.4 or less; anything higher blocks you.
+#              Walking off a higher edge drops you down.
+#     top      texture for the top surface (the floor you walk on)
+#     side     texture for the sides (the walls); defaults to the top texture.
+#              A wall texture is one tile wide and (its height / its width) tiles
+#              tall, stacked up from the bottom: a 32x64 door covers two tiles of wall.
+#     ceiling H TEXTURE   a roof over this tile at height H, with that texture underneath
+#     object PICTURE      a picture standing in the middle of the tile, always turned
+#              to face you (a PNG from gfx/objects/). 32 pixels = one tile.
+#     size S   makes the object S times its natural size (0.5 = half)
+#     ghost    you can walk through the object (otherwise it's solid)
+#     link a,b,c   touching this tile sends you to one of these dreams, picked at
+#              random (file names without .txt, no spaces). "any" = any other dream.
+#              Touching means bumping into the wall, touching the object, or
+#              stepping onto the floor (if it has no object).
+#     spawn    you arrive on one of the tiles of this kind, picked at random
+#   Textures and pictures are PNG names (without ".png") from gfx/textures/ and
+#   gfx/objects/; a new PNG there is usable after the next build.
+#   A space in the map is nothing at all: a bottomless gap you can't walk into.
+#
+# MAP: the line "map:", then the rows (north at the top), then a line "end".
+#   Comments don't work between "map:" and "end"; every line there is a row.
+#   One character = one tile, a tile is about three paces across.
+# ======================================================================================
+
+name   = Pavilion Garden
+sky    = 3A2550
+fog    = 5 16
+light  = FFF2F2
+facing = north
+mood   = 6 2          # calm, a little bright
+
+tile .  height 0     top grass
+tile @  height 0     top grass                  spawn
+tile ,  height 0     top checker                # path
+tile #  height 2.5   top stone   side brick     # garden wall
+tile D  height 2     top stone   side door      link any       # a door in the wall: anywhere
+tile h  height 0.5   top hedge                  # hedge: you can see over it, not climb it
+tile ~  height -0.4  top water   side stone     # sunken pond (you can walk in and back out)
+tile 1  height 0.25  top stone                  # steps up to the pavilion
+tile 2  height 0.5   top stone
+tile P  height 0.75  top boards  side stone  ceiling 2.75 plaster
+tile S  height 0.75  top boards  side stone  ceiling 2.75 plaster  object stranger size 0.55  link pier
+tile |  height 2.75  top stone   side plaster   # pavilion pillars
+tile T  height 6     top stone   side brick     link hallway   # the tower in the hedge garden
+tile l  height 0     top grass   object lamp    size 0.75
+tile Y  height 0     top grass   object tree    size 1.5
+tile f  height 0     top grass   object flower  size 0.6  ghost
+tile c  height 0     top grass   object chair   size 0.6
+
+map:
+##########################
+#..f..f......Y.........Y.#
+#..~~~~~.......hhhhhhh...#
+#.~~~~~~~......h.....h...#
+#.~~~~~~~......h..T..h...#
+#..~~~~~.......h.....h...#
+#f...,.........hhh.hhh.Y.#
+#....,..l...l.....,..l...#
+#....,,,,,,,,,,,,,,,.....#
+#..........,.............#
+#.........l,.....|PPP|...#
+#..........,.....PPPPP...#
+#..........,,,,12PPSPP...D
+#..........,.....PPPPP...#
+#.........l,.....|PPP|...#
+#..Y.......,...........c.#
+#..hh.hh...,..........##.#
+#..h...h..l,..........#..#
+#..h.@.h...,.............#
+##########################
+end

@@ -1,0 +1,49 @@
+# The Long Hallway: a warm, dim corridor that goes on further than you can see.
+# Doors on the sides lead anywhere; the door at the far end leads back to the garden.
+# (The format is explained at the top of garden.txt.)
+
+name   = The Long Hallway
+sky    = 120A14
+fog    = 1.5 9
+light  = FFE2C0
+facing = north
+mood   = -4 -5
+
+tile #  height 2   top plaster  side plaster
+tile =  height 0   top boards   ceiling 2 plaster
+tile @  height 0   top boards   ceiling 2 plaster  spawn
+tile a  height 0   top boards   ceiling 2 plaster  object lamp    size 0.5      # little lamps in alcoves
+tile c  height 0   top boards   ceiling 2 plaster  object chair   size 0.6
+tile f  height 0   top boards   ceiling 2 plaster  object flower  size 0.6  ghost  link pier
+tile D  height 2   top plaster  side door  link any
+tile E  height 2   top plaster  side door  link garden
+
+map:
+####E####
+##=====##
+#a=====a#
+##=====##
+#D=====##
+##=====##
+#a=====a#
+##==c==##
+##=====D#
+##=====##
+#a=====a#
+##=====##
+##=====##
+#D=====##
+#a=====a#
+##=====##
+##=f===##
+##=====##
+#a=====a#
+##=====D#
+##=====##
+#a=====a#
+##=====##
+##=====##
+#a=====a#
+##==@==##
+#########
+end

@@ -29,6 +29,8 @@ Machine status (installed 2026-12-04, full pipeline verified by building a test 
 - `DEVKITPRO=/opt/devkitpro` is an MSYS path, so **always build inside devkitPro's bash** (see below). There is an unrelated MSYS2 at
   `C:\msys64`. Don't use it for 3DS builds.
 - Python isn't installed (only the Microsoft Store stub). Use PowerShell (System.Drawing) to generate placeholder PNG/WAV assets.
+- **Azahar 2127.1** (portable, the official `azahar-windows-msvc` zip from GitHub releases, installed 2026-12-06) is at
+  `%LOCALAPPDATA%\Programs\Azahar\azahar.exe`. Claude drives it with `tools/emu.ps1` (see Testing below).
 
 ### How Claude runs builds
 Claude's Bash tool is Git Bash and has no `make`. Run every build through devkitPro's MSYS2 login shell:
@@ -47,6 +49,9 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   Escaping is unreliable too: a `\\n` meant for a C string reached perl as `\n`, even inside a quoted `<<'EOF'` heredoc.
   `q{...}` breaks on unbalanced braces. The robust way is to keep the old/new text in a separate file written with the Write
   tool: pairs separated by a `=====` line, which a small perl script applies with exact `index()` matches.
+- **Invisible characters in written files:** a JS escape for U+FEFF (backslash, `u`, `FEFF`) in content passed to the Write or
+  Edit tool lands in the file as the literal (invisible) BOM character. In JS write `String.fromCharCode(0xFEFF)` instead, and check new files with
+  `LC_ALL=C grep -n '[^ -~	]' file` for stray non-ASCII.
 - **PowerShell 5.1** misreads `.ps1` files that contain non-ASCII characters (→, –, ×) unless saved as UTF-8 *with* BOM. Keep generated
   scripts ASCII, or use the Edit tool for CLAUDE.md changes. Give PowerShell functions `[int]` parameters for numbers: an
   untyped `-3` argument arrives as the string "-3", so `$x + $i` concatenates instead of adding.
@@ -57,6 +62,15 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   Write on a background thread (`threadCreate` at the main thread's priority + 1, core -2) from a copy of the data. Wait for it
   before reading the file or exiting. Meadowvale's `save.c` does this.
 - tex3ds sheets: dimensions must be powers of two; partially transparent pixels are fine (`-f rgba8888`).
+  `tex3ds --atlas -o out.t3x a.png b.png ...` takes the images on the command line (no `.t3s` needed) and keeps their order as
+  the subtexture indices.
+- **citro3d + citro2d in one frame:** `C2D_Prepare()` re-binds its shader, attributes, buffers, depth test, culling and texture
+  stages, but **not** blending or the alpha test. After 3D drawing that changed those, restore them before 2D drawing
+  (`C3D_AlphaTest(false, ...)`, `C3D_AlphaBlend(... GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA ...)`). Re-bind all 3D state every frame.
+- **citro3d fog:** the hardware fog LUT is indexed by the non-linear z-buffer depth, so for near ≈ 0.05 almost the whole visible range
+  falls in one or two LUT entries. Do distance fog per-vertex in the shader instead (see ijusthitmyhead's `world.v.pica`).
+- `C3D_FVec` stores its components as w, z, y, x in memory. Keep that in mind when reading citro3d disassembly.
+  `Mtx_RotateY(m, a, true)` is the standard right-handed rotation (a view yaw of `a` turns the camera right).
 
 ### One-time setup (Windows)
 1. Run the devkitPro graphical installer and tick **3DS Development**. It installs to `C:\devkitPro` and sets the `DEVKITPRO` and `DEVKITARM`
@@ -113,6 +127,12 @@ Add steps 2 and 3 to each app's Makefile as a `cia:` target that depends on the 
 art silently ships stale. Every app's Makefile needs this line after the tex3ds rule:
 `$(ROMFS_T3XFILES): $(wildcard $(GRAPHICS)/*.png)`
 
+**Pitfall 2:** the `.3dsx` embeds the RomFS, but the template rebuilds it only when the `.elf` or `.smdh` changes, so an edited text
+file in `romfs/` silently ships stale in the `.3dsx` (`make cia` always repacks, so the `.cia` is fine). Fix (both apps have it;
+every new app's Makefile needs it): after `export _3DSXDEPS ...` add
+`export ROMFS_DEPS := $(if $(ROMFS),$(shell find $(CURDIR)/$(ROMFS) -type f 2>/dev/null))` and append `$(ROMFS_DEPS)` to the
+`$(OUTPUT).3dsx : $(OUTPUT).elf $(_3DSXDEPS)` rule.
+
 ### RSF essentials
 Start from **`tools/template.rsf`**, which has been checked with makerom v0.19.0. makerom 0.19 rejects some keys found in older RSFs on the web:
 `UseExtendedSaveDataAccess` is unrecognised, and an empty `AccessibleSaveDataIds: []` or empty `InterruptNumbers:` fails. Leave those
@@ -128,6 +148,7 @@ out. Change only:
 |---|---|---|
 | _(reserved: toolchain test, never installed)_ | 0xFF3FF | CTR-H-TEST |
 | meadowvale | 0xF9D41 | CTR-H-MDWV |
+| ijusthitmyhead | 0xFA6E2 | CTR-H-IJHH |
 
 ## Apps
 
@@ -141,6 +162,7 @@ paths and put the `cd` inside the build command itself rather than relying on an
 | App | Folder | Notes | What it is |
 |---|---|---|---|
 | meadowvale | `apps/meadowvale/` | `apps/meadowvale/CLAUDE.md` | farming + reputation game (citro2d) |
+| I Just Hit My Head | `apps/ijusthitmyhead/` | `apps/ijusthitmyhead/CLAUDE.md` | first-person dream wandering (citro3d + citro2d) |
 
 ## Git and GitHub
 
@@ -163,6 +185,13 @@ paths and put the `cd` inside the build command itself rather than relying on an
   (or `3dslink -a <3ds-ip> <name>.3dsx`). Output from `printf`/stdio redirected with `3dslink -s` shows up on the PC.
 - **Emulator:** open the `.3dsx` or `.cia` in Azahar for quick checks. Real hardware remains the final check, because Azahar does not match
   timing, service behaviour or New-3DS-only features exactly.
+- **Claude testing in Azahar:** `tools/emu.ps1` (PowerShell 5.1, run with `powershell -ExecutionPolicy Bypass -File tools\emu.ps1 ...`):
+  `-Action launch -Rom <full path to .3dsx>` (kills any running Azahar first), `-Action shot -Out <png>` (brings the window to
+  the front and screenshots it, then Read the PNG), `-Action hold -Keys Up,Q -Ms 800` (holds keys; names from
+  `System.Windows.Forms.Keys`), `-Action stop`. Wait ~8 s after launch before the first shot. Azahar's default keyboard map:
+  Circle Pad = arrow keys, D-pad = T/F/G/H, A = A, B = S, X = Z, Y = X, L = Q, R = W, ZL = 1, START = M, SELECT = N
+  (from `%APPDATA%\Azahar\config\qt-config.ini`). The window must stay
+  visible on screen while shooting (CopyFromScreen). Azahar runs homebrew fine with the system font and no dumped files.
 - **CIA install:** copy the `.cia` to the SD card and install it with a CIA manager (an FBI fork such as NSA, or GodMode9). It then appears on
   the HOME Menu. Uninstall it the same way, or from System Settings → Data Management.
 
@@ -174,7 +203,9 @@ paths and put the `cd` inside the build command itself rather than relying on an
   Add any hard-won general lesson to "Gotchas learned on this machine". Before telling the user a change is done, check that nothing
   in either file has gone stale because of it.
 - Before starting a new app, copy `template/` to `apps/<name>/`, assign the next free UniqueId, record it in the registry above, add
-  the app to the Apps table, and give it its own `apps/<name>/CLAUDE.md`.
+  the app to the Apps table, and give it its own `apps/<name>/CLAUDE.md`. `template/` doesn't exist yet. Until it does, copy
+  `apps/ijusthitmyhead/`'s Makefile, `build_cia.bat` and `meta/app.rsf` (RSF with RomFS). Drop the Makefile's world-texture
+  rule if the app has no `gfx/textures/`, and change the names, `APP_*` fields, RSF Title, ProductCode and UniqueId. App folder names must have no spaces, because Make breaks on them.
 - Keep apps buildable with a plain `make` and `make cia` from their own directory. Don't add other build systems (CMake etc.) unless asked.
 - Use libctru APIs (`gfxInitDefault`, `aptMainLoop`, `hidScanInput`, `romfsInit`, …) and the citro2d examples in
   `C:\devkitPro\examples\3ds` as the reference. Check them before guessing at an API.
