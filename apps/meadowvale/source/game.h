@@ -398,6 +398,9 @@ extern const int         npc_count;
 extern C2D_Image tile_img[T_COUNT];
 extern C2D_Image char_img[MAX_CHARS][4][3];
 extern int       char_count;
+// gfx/cutscene.png: big pictures for cutscene backdrops (drawn at 2x)
+enum { CSI_MOON, CSI_EARTH, CSI_SUN, CSI_COUNT };
+extern C2D_Image cs_img[CSI_COUNT];
 
 bool  gfx_load(void);
 void  gfx_free(void);
@@ -458,11 +461,12 @@ extern FestivalDef festivals[MAX_FESTIVALS];
 extern int         festival_count;
 
 // Cutscenes (cutscenes.txt): a list of commands. who: WHO_PLAYER, WHO_NARRATOR or a villager index.
-typedef enum { CS_WALK, CS_PLACE, CS_FACE, CS_SAY, CS_WAIT, CS_EFFECT, CS_CAMERA, CS_FADE } CsOp;
+typedef enum { CS_WALK, CS_PLACE, CS_FACE, CS_SAY, CS_WAIT, CS_EFFECT, CS_CAMERA, CS_FADE, CS_BACKDROP } CsOp;
 enum { WHO_PLAYER = -1, WHO_NARRATOR = -2, WHO_CAMERA_PLAYER = -3 };
-enum { FX_NONE, FX_CONFETTI, FX_EARTHRISE, FX_SPARKLE };
+enum { FX_NONE, FX_CONFETTI, FX_SPARKLE };
+enum { BD_NONE, BD_EARTHRISE, BD_ECLIPSE };   // backdrop: none, Earth rises and holds, Earth moves over the Sun
 typedef struct {
-	int         op, who, other;  // other: FACE toward someone (or -100 = a direction in a), FADE in/out, EFFECT id
+	int         op, who, other;  // other: FACE toward someone (or -100 = a direction in a), FADE in/out, EFFECT/BACKDROP id
 	int         a, b;            // tile x/y, direction, or wait frames
 	bool        nowait;          // WALK: start the next command straight away
 	const char* text;            // SAY: the line

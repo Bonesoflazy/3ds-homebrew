@@ -221,10 +221,16 @@ static void cs_line(const char* file, int ln, char* s)
 	} else if (!strcasecmp(op, "effect")) {
 		c.op = CS_EFFECT;
 		if      (!strcasecmp(w, "confetti"))  c.other = FX_CONFETTI;
-		else if (!strcasecmp(w, "earthrise")) c.other = FX_EARTHRISE;
 		else if (!strcasecmp(w, "sparkle"))   c.other = FX_SPARKLE;
 		else if (!strcasecmp(w, "none"))      c.other = FX_NONE;
-		else { content_warn(file, ln, "effect must be confetti, earthrise, sparkle or none"); return; }
+		else if (!strcasecmp(w, "earthrise")) { content_warn(file, ln, "Earthrise is a backdrop now: backdrop earthrise"); return; }
+		else { content_warn(file, ln, "effect must be confetti, sparkle or none"); return; }
+	} else if (!strcasecmp(op, "backdrop")) {
+		c.op = CS_BACKDROP;
+		if      (!strcasecmp(w, "earthrise")) c.other = BD_EARTHRISE;
+		else if (!strcasecmp(w, "eclipse"))   c.other = BD_ECLIPSE;
+		else if (!strcasecmp(w, "none"))      c.other = BD_NONE;
+		else { content_warn(file, ln, "backdrop must be earthrise, eclipse or none"); return; }
 	} else if (!strcasecmp(op, "camera")) {
 		c.op = CS_CAMERA;
 		if (!strcasecmp(w, "player")) c.other = WHO_CAMERA_PLAYER;

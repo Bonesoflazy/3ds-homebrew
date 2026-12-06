@@ -822,7 +822,79 @@ static Actor* walker_actor(int w) { return w == 0 ? &player : &npcs[w - 1].a; }
 static void fx_start(int kind)
 {
 	fx.kind  = kind;
-	fx.total = fx.frames = kind == FX_EARTHRISE ? 1200 : kind == FX_CONFETTI ? 420 : kind == FX_SPARKLE ? 300 : 0;
+	fx.total = fx.frames = kind == FX_CONFETTI ? 420 : kind == FX_SPARKLE ? 300 : 0;
+}
+
+// ---- Backdrops (cutscenes.txt "backdrop"): a drawn scene that replaces the map on both screens ----
+// The two screens make one tall picture: the bottom screen sits under the middle of the top one.
+// So far there's one scene: the Moon's curve along the bottom of the top screen (its lower half fills the
+// bottom screen), the Sun in a black sky, and Earth, which rises from behind the Moon ("earthrise"), stops,
+// and later slides over the Sun ("eclipse"): the sky darkens, the stars come out and Earth's air glows red.
+#define BD_BOTTOM_X 40.0f            // where the bottom screen sits in the picture
+#define BD_MOON_X   40.0f            // the Moon picture's top-left (320x320 on screen)
+#define BD_MOON_Y   152.0f
+#define BD_SUN_X    176.0f           // the Sun's centre
+#define BD_SUN_Y    50.0f
+#define BD_EARTH_R  40.0f            // on-screen radii
+#define BD_SUN_R    24.0f
+#define BD_HOLD     0.6f             // "earthrise" stops here; "eclipse" carries on to 1
+static struct { bool on; float p, target; int frames; } bd;
+static const float bd_path[3][2] = { { 252, 222 }, { 228, 100 }, { BD_SUN_X, BD_SUN_Y } };   // hidden, held, over the Sun
+
+static void backdrop_set(int kind)
+{
+	if (kind == BD_NONE) { bd.on = false; return; }
+	if (!bd.on) { bd.p = 0; bd.frames = 0; }
+	bd.on     = true;
+	bd.target = kind == BD_ECLIPSE ? 1.0f : BD_HOLD;
+}
+
+static void backdrop_update(void)
+{
+	if (!bd.on) return;
+	bd.frames++;
+	float d = bd.target - bd.p;   // a steady glide that eases to a stop
+	if (d > 0) bd.p = fminf(bd.target, bd.p + fminf(fmaxf(d * 0.02f, 0.0004f), 0.0016f));
+}
+
+static void backdrop_draw(bool bottom)
+{
+	float ox = bottom ? BD_BOTTOM_X : 0, oy = bottom ? TOP_H : 0, w = bottom ? BOT_W : TOP_W;
+	int   leg = bd.p < BD_HOLD ? 0 : 1;
+	float k   = leg == 0 ? bd.p / BD_HOLD : (bd.p - BD_HOLD) / (1 - BD_HOLD);
+	float ex  = bd_path[leg][0] + (bd_path[leg + 1][0] - bd_path[leg][0]) * k;
+	float ey  = bd_path[leg][1] + (bd_path[leg + 1][1] - bd_path[leg][1]) * k;
+	float cover = (BD_EARTH_R + BD_SUN_R - hypotf(ex - BD_SUN_X, ey - BD_SUN_Y)) / (2 * BD_SUN_R);   // 0..1 of the Sun hidden
+	cover = fminf(fmaxf(cover, 0), 1);
+	float dark = cover * cover;
+
+	// No air on the Moon, so the sky is black even with the Sun up. Stars come out as the Sun's glare goes.
+	C2D_DrawRectSolid(0, 0, 0, w, TOP_H, C2D_Color32(6, 7, 18, 255));
+	for (int i = 0; i < 140; i++) {
+		u32 h = (u32)(i + 1) * 2654435761u;
+		float x = (float)(h % 400) - ox, y = (float)((h >> 10) % 480) - oy;
+		if (x < 0 || y < 0 || x >= w || y >= TOP_H) continue;
+		float a = (0.3f + 0.7f * dark) * (0.75f + 0.25f * sinf(bd.frames * 0.05f + i));
+		float s = (h >> 28) == 0 ? 2 : 1;
+		C2D_DrawRectSolid(x, y, 0, s, s, C2D_Color32(230, 235, 255, (u8)(255 * a)));
+	}
+	if (!bottom) {
+		float glare = 1 - cover;
+		for (int r = 6; r >= 1; r--)
+			C2D_DrawCircleSolid(BD_SUN_X, BD_SUN_Y, 0, BD_SUN_R + r * 9, C2D_Color32(255, 220, 150, (u8)(22 * glare)));
+		C2D_DrawImageAt(cs_img[CSI_SUN], BD_SUN_X - BD_SUN_R, BD_SUN_Y - BD_SUN_R, 0, NULL, 2, 2);
+		float ring = cover > 0.8f ? (cover - 0.8f) / 0.2f : 0;   // sunlight through Earth's air: a red ring
+		if (ring > 0) {
+			C2D_DrawCircleSolid(ex, ey, 0, BD_EARTH_R + 8, C2D_Color32(255, 110, 60, (u8)(70 * ring)));
+			C2D_DrawCircleSolid(ex, ey, 0, BD_EARTH_R + 3, C2D_Color32(255, 150, 80, (u8)(210 * ring)));
+		}
+		C2D_ImageTint et;   // in front of the Sun we see Earth's night side
+		C2D_PlainImageTint(&et, C2D_Color32(4, 6, 20, 255), 0.75f * dark);
+		C2D_DrawImageAt(cs_img[CSI_EARTH], ex - BD_EARTH_R, ey - BD_EARTH_R, 0, &et, 2, 2);
+	}
+	C2D_ImageTint mt;   // the Moon is drawn last, so Earth starts out hidden behind it
+	C2D_PlainImageTint(&mt, C2D_Color32(0, 0, 0, 255), 0.45f * dark);
+	C2D_DrawImageAt(cs_img[CSI_MOON], BD_MOON_X - ox, BD_MOON_Y - oy, 0, &mt, 2, 2);
 }
 
 static void cutscene_start(const CsCmd* cmds, int count, CutsceneEnd on_end)
@@ -851,6 +923,7 @@ static void cutscene_end(void)
 	}
 	player.moving = false;
 	for (int i = 0; i < num_npcs; i++) npcs[i].a.moving = false;
+	backdrop_set(BD_NONE);
 	cs.active = false;
 	if (cs.on_end) cs.on_end();
 }
@@ -881,6 +954,7 @@ static void cutscene_update(u32 down)
 			walkers[w].on = false;
 		}
 	}
+	backdrop_update();
 	if (cs.fade < cs.fade_to)      cs.fade = fminf(cs.fade_to, cs.fade + 1.0f / 30);
 	else if (cs.fade > cs.fade_to) cs.fade = fmaxf(cs.fade_to, cs.fade - 1.0f / 30);
 	float ctx = cs.cam_fixed ? cs.cam_tx : player.x + 8, cty = cs.cam_fixed ? cs.cam_ty : player.y + 8;
@@ -926,6 +1000,9 @@ static void cutscene_update(u32 down)
 			break;
 		case CS_EFFECT:
 			fx_start(c->other);
+			break;
+		case CS_BACKDROP:
+			backdrop_set(c->other);
 			break;
 		case CS_CAMERA:
 			cs.cam_fixed = c->other != WHO_CAMERA_PLAYER;
@@ -1584,6 +1661,7 @@ void play_start(int slot, const SaveData* s)
 	memset(&prompt, 0, sizeof(prompt));
 	memset(&cs, 0, sizeof(cs));
 	memset(&fx, 0, sizeof(fx));
+	memset(&bd, 0, sizeof(bd));
 	fishing_cancel();
 	map_set(st.map_id);
 	npcs_at_fest = false;
@@ -1873,7 +1951,7 @@ PlayResult play_update(u32 down, u32 held)
 	if (down & KEY_START) { paused = true; pause_sel = 0; return PLAY_CONTINUE; }
 	if (down & KEY_Y) bag_view = !bag_view;
 
-	if (fx.frames > 0 && !(fx.kind == FX_EARTHRISE && cs.active && fx.frames <= 121)) fx.frames--;   // Earth stays up until the finale ends
+	if (fx.frames > 0) fx.frames--;
 	if (cs.active) {   // cutscene: no control, the clock stops, villagers do as the script says
 		player.moving = false;
 		cutscene_update(down);
@@ -2014,22 +2092,10 @@ static void draw_effects(void)
 			C2D_DrawRectSolid(x - 3, y, 0, 7, 1, c);
 			C2D_DrawRectSolid(x, y - 3, 0, 1, 7, c);
 		}
-	} else if (fx.kind == FX_EARTHRISE) {
-		// Earth climbs over the horizon (the top of the screen is "the sky"), holds, then fades as the effect ends
-		float rise = fminf(t / 0.35f, 1.0f);
-		rise = 1 - (1 - rise) * (1 - rise);   // ease out
-		float a = cs.active || fx.frames > 120 ? 1.0f : fx.frames / 120.0f;
-		float cx = TOP_W / 2, cy = 200 - rise * 140;
-		C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(8, 10, 40, (u8)(90 * a * rise)));
-		for (int r = 5; r >= 1; r--)
-			C2D_DrawCircleSolid(cx, cy, 0, 40 + r * 9, C2D_Color32(90, 150, 255, (u8)(28 * a)));
-		C2D_ImageTint tint;
-		C2D_AlphaImageTint(&tint, a);
-		draw_icon(ICON_EARTH, cx - 40, cy - 40, 5, &tint);
 	}
 }
 
-void play_draw_top(void)
+static void draw_world_top(void)
 {
 	// Camera centred on the player (or where a cutscene points it), clamped to the map (small maps are centred on screen)
 	int mw = map_w() * TILE * SCALE, mh = map_h() * TILE * SCALE;
@@ -2117,7 +2183,12 @@ void play_draw_top(void)
 		float bx = wx * SCALE - camx, by = wy * SCALE - camy - 8 + bob;
 		draw_icon(ICON_A, bx - 8, by - 8, 1, NULL);
 	}
+}
 
+void play_draw_top(void)
+{
+	if (bd.on) backdrop_draw(false);
+	else       draw_world_top();
 	draw_effects();
 	if (cs.active && cs.fade > 0.001f) C2D_DrawRectSolid(0, 0, 0, TOP_W, TOP_H, C2D_Color32(0, 0, 0, (u8)(255 * fminf(cs.fade, 1))));
 
@@ -2222,7 +2293,16 @@ static void draw_bag(void)
 	}
 }
 
+static void draw_hud_bottom(void);
+
 void play_draw_bottom(void)
+{
+	if (bd.on) backdrop_draw(true);
+	else       draw_hud_bottom();
+	if (cs.active && cs.fade > 0.001f) C2D_DrawRectSolid(0, 0, 0, BOT_W, TOP_H, C2D_Color32(0, 0, 0, (u8)(255 * fminf(cs.fade, 1))));
+}
+
+static void draw_hud_bottom(void)
 {
 	char buf[128], clock[16];
 

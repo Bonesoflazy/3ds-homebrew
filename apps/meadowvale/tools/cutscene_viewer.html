@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meadowvale Cutscene Viewer</title>
+<style>
+	:root { --bg: #1b1926; --panel: #262335; --line: #3a3550; --text: #e8e4f4; --dim: #9a93b5; --accent: #ffd86b; --warn: #ff9a5c; --bad: #ff5c7a; --good: #7be08a; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+	body { display: flex; flex-direction: column; }
+	button, select, input { font: inherit; color: var(--text); background: #332f47; border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; }
+	button { cursor: pointer; }
+	button:hover:not(:disabled) { background: #403a5a; }
+	button:disabled { opacity: .45; cursor: default; }
+	button.primary { background: #4a3f16; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+	input[type=text] { padding: 2px 6px; width: 100%; }
+	#bar { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+	#title { font-weight: 700; color: var(--accent); margin-right: 6px; }
+	#scene { min-width: 260px; }
+	.sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+	.tog { display: flex; gap: 4px; align-items: center; color: var(--dim); }
+	#main { flex: 1; display: flex; min-height: 0; }
+	#stage { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 16px; }
+	#console { background: #0d0c13; border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+	canvas.screen { image-rendering: pixelated; background: #000; display: block; cursor: pointer; }
+	#hover { color: var(--dim); min-height: 20px; margin-top: 8px; font: 12px Consolas, monospace; }
+	#side { width: 380px; background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
+	#side h3 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+	#script div { font: 12px/1.5 Consolas, monospace; padding: 1px 6px; border-radius: 3px; cursor: pointer; white-space: pre-wrap; word-break: break-word; }
+	#script div:hover { background: #332f47; }
+	#script div.now { background: #4a3f16; color: var(--accent); }
+	#script div.done { color: var(--dim); }
+	#script .ln { color: #6d6688; display: inline-block; min-width: 34px; }
+	#vars { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; align-items: center; }
+	#vars label { color: var(--dim); font: 12px Consolas, monospace; }
+	#warnings div { padding: 2px 0; }
+	.w-warn { color: var(--warn); } .w-bad { color: var(--bad); } .w-ok { color: var(--good); }
+	.hint { color: var(--dim); font-size: 12px; }
+	#status { padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--dim); min-height: 24px; }
+	#start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+	#start .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 22px 28px; max-width: 560px; }
+	#start h2 { margin: 0 0 8px; color: var(--accent); }
+	#start p { color: var(--dim); }
+	#gifBox { position: fixed; inset: 0; background: rgba(10,9,16,.7); display: none; align-items: center; justify-content: center; z-index: 5; }
+	#gifBox .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px 22px; width: 460px; }
+	#gifBox h2 { margin: 0 0 10px; color: var(--accent); font-size: 16px; }
+	#gifBox .row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin: 6px 0; }
+	#gifBox .row label { color: var(--dim); }
+	#gifMsg { min-height: 40px; margin: 10px 0 4px; }
+	kbd { font: 11px Consolas, monospace; background: #15131f; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--text); }
+</style>
+</head>
+<body>
+<div id="bar">
+	<span id="title">Meadowvale Cutscene Viewer</span>
+	<button id="btnOpen">Open folder...</button>
+	<button id="btnReload" disabled title="Read the files again (it also does this by itself when you save them)">Reload</button>
+	<span class="sep"></span>
+	<select id="scene" disabled></select>
+	<button id="btnRestart" class="primary" disabled title="Play from the start (R)">Restart</button>
+	<button id="btnPause" disabled title="Pause / play (P)">Pause</button>
+	<button id="btnStep" disabled title="One frame forward while paused (.)">Step</button>
+	<button id="btnGif" disabled title="Save the cutscene as an animated GIF, to send to someone">Export GIF...</button>
+	<select id="speed" title="Playback speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
+	<label class="tog" title="Press A for you when a line has been on screen long enough to read"><input type="checkbox" id="optAuto"> Auto-advance text</label>
+	<span class="sep"></span>
+	<label class="tog">Zoom <select id="zoom"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option></select></label>
+	<label class="tog" title="Show the map's tile grid on the top screen"><input type="checkbox" id="optGrid"> Grid</label>
+</div>
+<div id="main">
+	<div id="stage">
+		<div id="console">
+			<canvas id="top" class="screen" width="400" height="240" title="Click (or Space) = press A"></canvas>
+			<canvas id="bottom" class="screen" width="320" height="240" title="Click (or Space) = press A"></canvas>
+		</div>
+		<div id="hover"></div>
+		<p class="hint" style="max-width:820px;text-align:center">
+			<kbd>Space</kbd>/<kbd>Enter</kbd>/click = A (finish the line, then next) &nbsp; <kbd>R</kbd> restart &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>.</kbd> step one frame.
+			Click a command on the right to jump there. Edit <b>romfs/cutscenes.txt</b> in any text editor and save: the viewer reloads and replays by itself.
+			Text uses a PC font, so line breaks are close to the 3DS but not exact.
+		</p>
+	</div>
+	<div id="side">
+		<h3>Script <span class="hint" id="scriptInfo"></span></h3>
+		<div id="script"></div>
+		<h3>Variables in this cutscene</h3>
+		<div class="hint" style="margin-bottom:6px">Example values, filled in to match the cutscene you picked. Change them and press Restart.</div>
+		<div id="vars"></div>
+		<h3>Checks <span class="hint">(every cutscene)</span></h3>
+		<div id="warnings"></div>
+	</div>
+</div>
+<div id="status">Open the meadowvale folder to start.</div>
+<div id="start">
+	<div class="card">
+		<h2>Meadowvale Cutscene Viewer</h2>
+		<p>Plays any cutscene from <b>romfs/cutscenes.txt</b> the way the 3DS does: the festival grounds, villagers walking, text boxes,
+		fades, confetti and backdrops like Earthrise, on both screens. It reads the game's own files and never changes them.</p>
+		<p>Click <b>Open folder...</b> and choose the <b>apps\meadowvale</b> folder. Chrome asks once whether the page may see it.</p>
+		<p id="reopenBox" style="display:none"><button id="btnReopen" class="primary">Open the last folder again</button></p>
+		<p id="noApi" class="w-bad" style="display:none">This browser can't open folders. Use Google Chrome or Microsoft Edge.</p>
+	</div>
+</div>
+<div id="gifBox">
+	<div class="card">
+		<h2>Export a GIF</h2>
+		<div class="hint">Plays the cutscene from the start with the text moving on by itself, and saves it as an animated GIF in your
+		Downloads folder. Uses the {variables} from the panel on the right.</div>
+		<div class="row"><label>Screens</label><select id="gifScreens"><option value="both">Both screens</option><option value="top">Top screen only (smaller)</option></select></div>
+		<div class="row"><label>Size</label><select id="gifSize"><option value="1">Actual size (400 wide)</option><option value="2">Double size (800 wide, bigger file)</option></select></div>
+		<div class="row"><label>Smoothness</label><select id="gifFps"><option value="30">30 frames a second</option><option value="15">15 frames a second (smaller)</option></select></div>
+		<div class="row"><label>Start</label><select id="gifFrom"><option value="start">From the beginning</option><option value="here">From the highlighted line</option></select></div>
+		<div id="gifMsg"></div>
+		<div style="display:flex;gap:8px;justify-content:flex-end"><button id="btnGifClose">Close</button><button id="btnGifGo" class="primary">Make GIF</button></div>
+	</div>
+</div>
+<script src="project.js"></script>
+<script src="cutscene_viewer.js"></script>
+</body>
+</html>

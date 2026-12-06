@@ -91,8 +91,8 @@ A small farming and reputation game on citro2d. Toolchain, build pipeline, RSF r
   rivals + rival_score, prize, trophy, finale_rep, votes, gerald, villager `spot`s, `prop`s). Documented at the top of the file.
   Saves remember festivals by an FNV hash of the key, so never rename one. Max 8 festivals (`MAX_FESTIVALS`).
 - `romfs/cutscenes.txt`: festival finales as scripts, one command per line: `say`, `walk` (optionally `nowait`), `place`,
-  `face`, `wait`, `fade out/in`, `camera`, `effect confetti|earthrise|sparkle|none`. Parsed by `festival.c` into `CsCmd`s;
-  run by `cutscene_update()` in play.c. Festival lines in dialogue.txt are `[<key>.<situation>(.<villager>)]`, falling back to
+  `face`, `wait`, `fade out/in`, `camera`, `effect confetti|sparkle|none`, `backdrop earthrise|eclipse|none`. Parsed by `festival.c` into `CsCmd`s;
+  run by `cutscene_update()` in play.c. Preview them with the cutscene viewer (see PC web tools). Festival lines in dialogue.txt are `[<key>.<situation>(.<villager>)]`, falling back to
   `[festival.<situation>]` (the list is in the FESTIVALS header in dialogue.txt).
 - `romfs/items.txt` (forage/fish/special items: name, icon tile, sell price, forage weight + area, fish weight + difficulty),
   `romfs/gifts.txt` (love/like/hate per villager), `romfs/tuning.txt` (pests, nap hours, gift rep values, rod price, fishing timing,
@@ -112,7 +112,12 @@ A small farming and reputation game on citro2d. Toolchain, build pipeline, RSF r
   `needs_permission()`), warning prompts, entering/leaving the house (fades), sleep and naps, chores, forage pickup, rocks, fishing
   hookup, the clock, the pause menu, autosave, and the HUD. Also running festivals (section "Festivals": villager lines,
   host activities, gift swaps, the finale), `festival_tick()` (notices, villagers gathering, finale timing), the cutscene
-  runner (`cutscene_update()`, walkers, fade, camera) and its screen effects (`draw_effects()`).
+  runner (`cutscene_update()`, walkers, fade, camera), its screen effects (`draw_effects()`), and backdrops (`backdrop_*`).
+  A backdrop is a drawn scene that replaces the map on **both screens**, treated as one tall picture: the bottom screen
+  sits under the middle of the top one (offset 40, 240). While a cutscene runs, its fade covers the bottom screen too.
+  The Earthrise finale uses the only backdrop so far. The Moon's curve runs along the bottom of the top screen, and its
+  lower half fills the bottom screen. Earth rises from behind the Moon (`earthrise`), stops, then slides over the Sun
+  (`eclipse`): the sky darkens, the stars come out, Earth goes dark with a red ring, and the Moon dims.
 - `source/farm.c`: `crop_defs` (key, name, prices, days), till/plant/water/harvest, overnight growth, pests.
 - `source/home.c`: house mess (count, scatter new mess on free floor).
 - `source/npcs.c`: villagers (name, dialogue key, sprite, position, favorite crop, shop list, `no_money`, `chat_only`, `needs_quest`),
@@ -164,7 +169,11 @@ cell that differs from `maps/reference.txt` (the last approved layout). Once eve
 `sh maps/check_map.sh --approve`. (Retyping row 19 to add Gerald once erased part of the south field and the bottom house.)
 New maps must be added to the extract step in `maps/check_map.sh`.
 
-**PC map editor** (for the user): `map_editor.bat` opens `maps/editor/map_editor.html` in Chrome (or Edge if Chrome is missing). "Open folder..." picks this folder
+**PC web tools** live in `tools/` and are opened by `map_editor.bat` / `cutscene_viewer.bat` (Chrome, or Edge if Chrome is missing).
+`tools/project.js` is shared by both: it parses the game's source (below) and handles folder access, so neither keeps its own copy
+of the maps. Both use the same IndexedDB entry, so a folder chosen in one is remembered by the other.
+
+**PC map editor** (for the user): `map_editor.bat` opens `tools/map_editor.html`. "Open folder..." picks this folder
 through the File System Access API, which works in Edge and Chrome but not Firefox; the folder is remembered in IndexedDB.
 - It **parses everything from the source**, keeping no copy of its own: legends from the comments above `map_rows`/`home_rows`,
   char→tile from `map_tile_in()`/`home_tile()`, object backgrounds from `map_base_tile()`, solidity from `map_solid()`, sizes,
@@ -180,10 +189,37 @@ through the File System Access API, which works in Edge and Chrome but not Firef
 - It outlines cells that differ from `maps/reference.txt` and has an **Approve** button, which does the same as `--approve`.
 - It warns about villagers or fixed spots on solid tiles or off the map, signs without text, duplicate doors or Geralds, moved
   rocks, and more than 32 rocks (`rocks_greeted` is a u32).
-- Logic is in `map_editor.js` and the page in `map_editor.html`. To test after changing it, embed the source files into a copy of
-  the page and drive it with headless Chrome or Edge (`--headless=new --dump-dom` / `--screenshot`). Pure functions:
-  `ME.parseProject`, `ME.writeMapC`, `ME.writeGameH`, `ME.resizeRows`. A resized 70×36 / 14×9 map was compiled into the game
-  to confirm it builds.
+- Parsing is in `project.js` (`MVP.parseProject`, `MVP.writeMapC`, `MVP.writeGameH`, `MVP.resizeRows`), the editor's logic in
+  `map_editor.js` and the page in `map_editor.html`. To test after changing it, embed the source files into a copy of the page
+  (`window.ME_TEST = true`, then `project.js` and `map_editor.js` by absolute path) and drive it with headless Chrome or Edge
+  (`--headless=new --dump-dom` / `--screenshot`). A resized 70×36 / 14×9 map was compiled into the game to confirm it builds.
+
+**Cutscene viewer** (for the user, and for Claude when writing cutscenes): `cutscene_viewer.bat` opens `tools/cutscene_viewer.html`.
+It plays any cutscene from cutscenes.txt as the game would: the festival grounds at the festival's finale time (night lighting
+included), villagers at that festival's `spot`s and `prop`s, walking, text boxes, fades, effects and backdrops on both screens.
+- **Controls:** pick a cutscene, then use Restart, Pause, Step (one frame), speed and Auto-advance. Space or a click is A. Clicking a
+  command in the script list jumps there (it fast-forwards, pressing A). Hovering over the top screen shows the tile x,y and whether
+  it's solid, which helps when picking where people stand. The `{variables}` panel has example values that match the chosen
+  variant (win / place / lose / none, Election's gerald / tobin / none), and they can be edited.
+- **Live reload:** it checks the files every 1.5 s, so saving cutscenes.txt (or festivals.txt, the PNGs...) replays the scene.
+- **Export GIF...** records the chosen cutscene, with lines advancing at auto-advance pace, and downloads `<name>.gif`. Options:
+  both screens or top only, 1x or 2x, 30 or 15 fps, and starting from the start or from the highlighted line. The GIF writer
+  is in the same file (no library). Each frame has its own palette (median cut over 256 colours), holds only the rectangle
+  that changed, with unchanged pixels transparent, and repeated frames are merged. 30 fps uses delays of 3 and 4 hundredths
+  of a second, so it keeps exact time. Sizes for the 66 s Earthrise finale: 3.4 MB (both screens, 30 fps), 2.4 MB (top
+  only), 1.8 MB (15 fps), 7.6 MB (2x). The Derby win is 1.2 MB. It takes about 10 s to record. Tested by decoding the
+  output in Chrome and in .NET's GIF reader (frame count, total length, sample frames).
+- **Checks** over every cutscene: the same parse warnings as the game, `{variables}` the game never fills in, people placed on or
+  walking through something solid (walks are straight lines, across then up/down), unknown festivals, and lines that may need
+  more than the 3 rows the text box has. The text uses a PC font, so line breaks are close to the 3DS but not exact.
+- **It copies play.c's cutscene code** (`cutscene_update`, the dialogue box, `draw_effects`, `backdrop_*`, lighting) in
+  `tools/cutscene_viewer.js`. Change both together. It reads the numbers from the source: `TEXT_SPEED`, `BOX_TEXT_*`, `STEP_DIST`,
+  `CS_WALK_SPEED`, `BD_*` and `bd_path` (play.c), `GLOW_*`/`NIGHT_*`/`UI_*` and the `grid_cell(cutscene_sheet, ...)` positions
+  (gfx.c). A new backdrop or effect needs adding in both places. It only shows the world map (no house or Earth yet).
+- **Testing it / previewing a cutscene without a browser window:** build a page that sets `window.MV_FILES` (each file's text, and
+  data URLs for the PNGs) before `project.js` and `cutscene_viewer.js`. The page then opens those files, takes
+  `?scene=<name>&at=<command index>&frames=<n>`, draws that moment and sets the title to "ready". Take a screenshot with headless
+  Chrome (`--screenshot=C:/full/path.png`: forward slashes; a path with escaped backslashes silently wrote nothing).
 
 ## Art
 - **The user hand-edits these PNGs**, so don't run `art/make_art.ps1`, which overwrites them. `art/add_farm_tiles.ps1`,
@@ -201,6 +237,9 @@ through the File System Access API, which works in Edge and Chrome but not Firef
   Sizes must be powers of two (≤ 1024). `tiles.png` 128×128 → 128×256 gives cells 64–127 with no other change: cells are
   read across 8 per row. Then add the ids to the tile `enum` before `T_COUNT`. A separate sheet (e.g. `gfx/earth.png` + `earth.t3s`,
   loaded in `gfx_load()`) is the other option, for Earth's objects.
+- `gfx/cutscene.png` (256×256): big pictures for backdrops, drawn at 2x. Moon 160×160 at (0,0), Earth 40×40 at (160,0),
+  Sun 24×24 at (208,0); the rest is free. The positions are in `gfx_load()` (`cs_img[CSI_*]`), and the scene layout is the
+  `BD_*` defines in play.c. `art/add_cutscene_art.ps1` painted placeholders (only empty areas, `-Force` to repaint).
 - **UI skin:** `gfx/ui.png` (128×64, 16×16 cells). Row 0 = boxes `UI_BOX, UI_NAMETAG, UI_SELECT, UI_HUD, UI_SLOT, UI_SLOT_ON,
   UI_WARN, UI_BAR`, drawn 9-slice at 2x by `draw_panel()` (4-px corners fixed, edges/middle stretched). Row 1 = icons `ICON_A,
   ICON_MORE, ICON_SUN, ICON_EARTH, ICON_CURSOR` (2x, over a tile), `ICON_COIN` via `draw_icon()`. Text colours come from

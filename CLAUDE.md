@@ -150,6 +150,10 @@ paths and put the `cd` inside the build command itself rather than relying on an
   `.git/config`). Never commit with a personal email: the repo is public.
 - Before committing, check that nothing personal or secret is staged. `.gitignore` keeps out build outputs, `**/romfs/gfx/` (generated
   `.t3x`) and `tools/bin/`. `.gitattributes` keeps text files LF (shell scripts break with CRLF) and `.bat` files CRLF.
+- **Downloads go in GitHub Releases, never in git.** Do this only when the user asks: commit and push, rebuild, then run
+  `gh release create vX.Y <app>.cia <app>.3dsx -R Bonesoflazy/3ds-homebrew --target <FULL commit sha> --title ... --notes-file -`
+  (a short SHA is rejected with "target_commitish is invalid"). Scan the binaries for personal strings first (e.g.
+  `grep -a -iE "users|gmail"`). Meadowvale's version number follows its update number: v0.2 = Update 2 (festivals).
 - GitHub CLI: `C:\Program Files\GitHub CLI\gh.exe` (installed with winget). It may not be on the PATH of an already-open shell, so
   call it by full path if `gh` isn't found.
 

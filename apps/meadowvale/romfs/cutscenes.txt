@@ -20,7 +20,14 @@
 #    wait seconds        Pause (e.g. wait 1.5).
 #    fade out / fade in  Fade the screen to black and back.
 #    camera x y          Point the camera at tile x,y.   camera player = follow the player again.
-#    effect NAME         confetti, earthrise (Earth climbs into the sky), sparkle, or none.
+#    effect NAME         confetti, sparkle, or none.
+#    backdrop NAME       Swap the map for a drawn scene across both screens (do it while faded out):
+#                          earthrise  the Moon's curve below a black sky with the Sun; Earth rises from
+#                                     behind the Moon and stops (about 8 seconds: follow it with a wait)
+#                          eclipse    Earth slides over the Sun: the sky darkens, the stars come out, and
+#                                     a red ring glows around Earth (about 6 seconds)
+#                          none       back to the map. Backdrops also end when the cutscene does.
+#                        Pictures: gfx/cutscene.png.
 #
 #  Text can use the same {a|b} choices and {variables} as dialogue.txt, plus these at a finale:
 #    {festival} {host} {score} (yours) {best} (the winning score) {winner} ("you" or a villager)
@@ -29,6 +36,9 @@
 #
 #  The grounds: stage x 30-34, y 32-33. Everyone usually gathers on the path at y 35.
 #  Lines starting with # are comments.
+#
+#  To watch a cutscene without waiting for a festival, double-click cutscene_viewer.bat (in the meadowvale
+#  folder). It plays any of these, replays by itself when you save this file, and points out mistakes.
 # ==================================================================================================
 
 
@@ -347,13 +357,22 @@ fade in
 say tobin Shh, everyone. It's nearly time.
 say tobin Some nights, if you watch the edge of the sky, Earth comes up over the hills.
 say narrator Everyone looks up...
-effect earthrise
-wait 4
+fade out
+backdrop earthrise
+fade in
+wait 8
 say pip It's SO blue. Do you think anyone over there is looking at us?
 say mira Don't be silly. Nothing could live somewhere that wet.
 say wren I heard they keep their water on the outside.
-say tobin Our grandparents' grandparents watched it rise from these same hills. Make a wish.
-wait 2.5
+say tobin Hush now. Here comes the best part.
+backdrop eclipse
+wait 7
+say narrator Earth slides across the Sun. The sky goes dark, the stars come out, and a thin red ring glows all the way around it.
+say tobin Our grandparents' grandparents watched this from these same hills. Make a wish.
+wait 3
+fade out
+backdrop none
+fade in
 say tobin Most star-shards found tonight: {winner}, with {best}. You found {score}.
 say tobin Happy Earthrise, everyone. Now off to bed. Well... soon.
 

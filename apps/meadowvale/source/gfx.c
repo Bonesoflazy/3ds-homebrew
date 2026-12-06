@@ -5,12 +5,14 @@
 #include <string.h>
 #include "game.h"
 
-static C2D_SpriteSheet   tiles_sheet, chars_sheet;
+static C2D_SpriteSheet   tiles_sheet, chars_sheet, cutscene_sheet;
 static Tex3DS_SubTexture tile_sub[T_COUNT];
+static Tex3DS_SubTexture cs_sub[CSI_COUNT];
 static Tex3DS_SubTexture char_sub[MAX_CHARS][4][3];
 static C2D_TextBuf       text_buf, measure_buf;
 
 C2D_Image tile_img[T_COUNT];
+C2D_Image cs_img[CSI_COUNT];
 C2D_Image char_img[MAX_CHARS][4][3];
 int       char_count;
 
@@ -145,7 +147,8 @@ bool gfx_load(void)
 
 	tiles_sheet = C2D_SpriteSheetLoad("romfs:/gfx/tiles.t3x");
 	chars_sheet = C2D_SpriteSheetLoad("romfs:/gfx/chars.t3x");
-	if (!tiles_sheet || !chars_sheet || !load_ui()) return false;
+	cutscene_sheet = C2D_SpriteSheetLoad("romfs:/gfx/cutscene.t3x");
+	if (!tiles_sheet || !chars_sheet || !cutscene_sheet || !load_ui()) return false;
 
 	C2D_Image t = C2D_SpriteSheetGetImage(tiles_sheet, 0);
 	C2D_Image c = C2D_SpriteSheetGetImage(chars_sheet, 0);
@@ -163,6 +166,12 @@ bool gfx_load(void)
 		for (int d = 0; d < 4; d++)
 			for (int f = 0; f < 3; f++)
 				grid_cell(chars_sheet, ch * 3 * TILE + f * TILE, d * TILE, TILE, TILE, &char_sub[ch][d][f], &char_img[ch][d][f]);
+
+	// Cutscene pictures: where each one sits in cutscene.png (art/add_cutscene_art.ps1 paints placeholders)
+	C3D_TexSetFilter(C2D_SpriteSheetGetImage(cutscene_sheet, 0).tex, GPU_NEAREST, GPU_NEAREST);
+	grid_cell(cutscene_sheet,   0, 0, 160, 160, &cs_sub[CSI_MOON],  &cs_img[CSI_MOON]);
+	grid_cell(cutscene_sheet, 160, 0,  40,  40, &cs_sub[CSI_EARTH], &cs_img[CSI_EARTH]);
+	grid_cell(cutscene_sheet, 208, 0,  24,  24, &cs_sub[CSI_SUN],   &cs_img[CSI_SUN]);
 	return true;
 }
 
@@ -170,6 +179,7 @@ void gfx_free(void)
 {
 	if (tiles_sheet) C2D_SpriteSheetFree(tiles_sheet);
 	if (chars_sheet) C2D_SpriteSheetFree(chars_sheet);
+	if (cutscene_sheet) C2D_SpriteSheetFree(cutscene_sheet);
 	if (ui_sheet)    C2D_SpriteSheetFree(ui_sheet);
 	C2D_TextBufDelete(text_buf);
 	C2D_TextBufDelete(measure_buf);
