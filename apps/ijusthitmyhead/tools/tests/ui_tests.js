@@ -51,7 +51,7 @@
 		const lamps = count('a');
 		change($('tileEditor').querySelector('input[type=number]'), '1.5');
 		let t = S.cur.tiles.find(t => t.ch === 'a');
-		ok('height field', t.height === 1.5 && /tile a  height 1.5  top boards  ceiling 2 plaster  object lamp  size 0.5 +# little lamps/.test(serializeDream(S.cur)),
+		ok('height field', t.height === 1.5 && /tile a  height 1.5  top boards  ceiling 2 plaster  object lamp  size 0.5  object_frames lamp,lamp,lamp_dim,lamp,lamp_dim  fps 8  glow 12 +# little lamps/.test(serializeDream(S.cur)),
 			serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile a')).join());
 		change($('chEdit'), 'Q');
 		ok('changing the letter renames the map cells', S.cur.tiles.some(t => t.ch === 'Q') && count('a') === 0 && count('Q') === lamps && lamps > 0, count('Q'));
@@ -59,13 +59,71 @@
 		change(sel, 'garden');
 		t = S.cur.tiles.find(t => t.ch === 'Q');
 		ok('adding a destination', t.links.join() === 'garden');
-		const spawnBox = [...$('tileEditor').querySelectorAll('input[type=checkbox]')].pop();
+		const box = text => [...$('tileEditor').querySelectorAll('label')].find(l => l.textContent.includes(text)).querySelector('input');
+		const spawnBox = box('you arrive here');
 		spawnBox.checked = true; spawnBox.dispatchEvent(new Event('change'));
 		ok('"you arrive here" moves to this tile kind', S.cur.tiles.filter(t => t.spawn).map(t => t.ch).join() === 'Q');
+		const startBox = box('a night starts here');
+		startBox.checked = true; startBox.dispatchEvent(new Event('change'));
+		ok('"a night starts here" sets start, spawn kept', S.cur.tiles.filter(t => t.start).map(t => t.ch).join() === 'Q' &&
+			S.cur.tiles.find(t => t.ch === 'Q').spawn && /tile Q .*spawn  start/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile Q')).join());
 		const probs = $('problems').textContent;
 		ok('no problems after those edits', probs.startsWith('None'), probs);
 		while (S.cur.undo.length) $('undoBtn').click();
 		ok('undo tile edits', serializeDream(S.cur) === orig);
+
+		// Moving pictures, captions and strange objects.
+		clickTile('=');
+		change($('moveMode'), 'scroll');
+		t = S.cur.tiles.find(t => t.ch === '=');
+		ok('"slides along" sets scroll', t.scroll && t.scroll.join() === '0.1,0' && /tile = .*scroll 0\.1 0/.test(serializeDream(S.cur)));
+		change($('moveMode'), 'frames');
+		ok('"takes turns" swaps scroll for frames', !t.scroll && t.frames.length === 1);
+		t.frames.push('lamp'); t.dirty = true; DM.refreshAll();
+		ok('a frame of the wrong size is a problem', $('problems').textContent.includes('same size as the top picture'), $('problems').textContent);
+		change($('capEdit'), 'the floor # remembers');
+		ok('caption added after its tile line', /\ntile = [^\n]*\ncaption = the floor  remembers\n/.test(serializeDream(S.cur)) || /\ntile = [^\n]*\ncaption = the floor remembers\n/.test(serializeDream(S.cur)),
+			serializeDream(S.cur).split('\n').filter(l => l.startsWith('caption')).join());
+		change($('capRange'), '4');
+		ok('"Seen within" sets caption_range', /tile = .*caption_range 4/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile =')).join());
+		change($('chEdit'), 'W');
+		ok('the caption follows a new letter', /\ncaption W the floor/.test(serializeDream(S.cur)) && !/\ncaption =/.test(serializeDream(S.cur)));
+		while (S.cur.undo.length) $('undoBtn').click();
+		clickTile('a');
+		change($('tileEditor').querySelector('[data-key=bob]'), '0.2');
+		ok('bob field', /tile a .*object_frames lamp,lamp,lamp_dim,lamp,lamp_dim  bob 0\.2  fps 8/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile a')).join());
+		clickTile('#');
+		change($('tileEditor').querySelector('[data-key=wall_bob]'), '0.3');
+		change($('wallFadeAmt'), '1');
+		change($('wallFadeTime'), '2');
+		ok('tile bob and fade fields', /tile # .*wall_bob 0\.3  wall_fade 1 2/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile #')).join());
+		change($('wallFadeAmt'), '0');
+		ok('fade 0 takes wall_fade off', !/tile # .*wall_fade/.test(serializeDream(S.cur)) && /tile # .*wall_bob 0\.3/.test(serializeDream(S.cur)));
+		clickTile('c');
+		change($('glowEdit'), '9');
+		ok('glow field', /tile c .*glow 9/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile c')).join());
+		change($('darknessEdit'), '0.4');
+		ok('darkness field adds the setting', /\ndarkness = 0\.4\n/.test(serializeDream(S.cur)));
+		change($('darknessEdit'), '0');
+		ok('darkness 0 removes it again', !/\ndarkness/.test(serializeDream(S.cur)));
+		change($('musicPick'), 'music_box');
+		ok('music picker adds the setting', /\nmusic += music_box\n/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('music')).join());
+		change($('musicVol'), '0.5');
+		change($('ambientPick'), 'pier_water');   // not the hallway's own (the user gave it hallway_hum)
+		ok('music volume and ambient', /\nmusic += music_box 0\.5\n/.test(serializeDream(S.cur)) && /\nambient += pier_water( [0-9.]+)?\n/.test(serializeDream(S.cur)),
+			serializeDream(S.cur).split('\n').filter(l => /^(music|ambient)/.test(l)).join(' | '));
+		change($('musicPick'), '');
+		ok('music none removes its line', !/\nmusic/.test(serializeDream(S.cur)) && /\nambient/.test(serializeDream(S.cur)));
+		change($('stepsAdd'), 'wood1');
+		change($('stepsAdd'), 'wood2');
+		ok('footsteps added from the list', /tile c .*steps wood1,wood2/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile c')).join());
+		ok('the hint says what the floor would give', $('tileEditor').textContent.includes('Its own footsteps'));
+		change($('stepsEdit'), '');
+		ok('emptying footsteps goes back to the floor', !/tile c .*steps/.test(serializeDream(S.cur)) && $('tileEditor').textContent.includes('By its floor picture'));
+		change($('breatheAmt'), '0');
+		ok('breathe 0 removes the line', !/^breathe/m.test(serializeDream(S.cur)));
+		while (S.cur.undo.length) $('undoBtn').click();
+		ok('undo back to the file again', serializeDream(S.cur) === orig);
 
 		// Settings.
 		change([...$('settings').querySelectorAll('input')].find(i => i.value === '120A14'), '204060');
@@ -74,6 +132,20 @@
 		mouse(mc, 'mousedown', r.left + r.width / 2 + 40, r.top + r.height / 2 - 40); mouse(mc, 'mouseup', 0, 0);
 		ok('mood chart click', S.cur.set.mood[0] > 0 && S.cur.set.mood[1] > 0, S.cur.set.mood.join());
 		while (S.cur.undo.length) $('undoBtn').click();
+
+		// Middle-button drag moves the map view and paints nothing.
+		{
+			const wrap = $('mapWrap'), z0 = S.zoom, before = serializeDream(S.cur);
+			DM.setZoom(48);
+			wrap.scrollLeft = 0; wrap.scrollTop = 0;
+			const r = $('map').getBoundingClientRect(), x = r.left + 40, y = r.top + 40;
+			mouse($('map'), 'mousedown', x, y, 1);
+			mouse(window, 'mousemove', x - 60, y - 50, 1);
+			mouse(window, 'mouseup', x - 60, y - 50, 1);
+			ok('middle drag pans the map', wrap.scrollLeft === Math.min(60, wrap.scrollWidth - wrap.clientWidth) && wrap.scrollTop === Math.min(50, wrap.scrollHeight - wrap.clientHeight) && wrap.scrollTop > 0 && serializeDream(S.cur) === before && !S.cur.undo.length,
+				`${wrap.scrollLeft},${wrap.scrollTop} undo ${S.cur.undo.length}`);
+			DM.setZoom(z0);
+		}
 
 		// New tile kind, then the map size.
 		$('newTileBtn').click();
@@ -115,6 +187,44 @@
 		ok('a picture name with a space is flagged', DM.globalProblems().some(p => p.bad && p.msg.includes('breaks the build')));
 		S.pics.delete('bad name');
 		ok('no picture problems otherwise', !DM.globalProblems().length, JSON.stringify(DM.globalProblems()));
+
+		// Adding a sound from the PC: whatever the browser can read becomes a 16-bit WAV in romfs/audio (steps: 22 kHz mono).
+		const rate = 44100, nf = rate / 20, wb = new DataView(new ArrayBuffer(44 + nf * 4));   // 50 ms: headless Chrome decodes it in time
+		[[0, 'RIFF'], [8, 'WAVE'], [12, 'fmt '], [36, 'data']].forEach(([o, s]) => { for (let i = 0; i < 4; i++) wb.setUint8(o + i, s.charCodeAt(i)); });
+		wb.setUint32(4, 36 + nf * 4, true); wb.setUint32(16, 16, true); wb.setUint16(20, 1, true); wb.setUint16(22, 2, true);
+		wb.setUint32(24, rate, true); wb.setUint32(28, rate * 4, true); wb.setUint16(32, 4, true); wb.setUint16(34, 16, true); wb.setUint32(40, nf * 4, true);
+		for (let i = 0; i < nf; i++) { const v = Math.round(Math.sin(i / 10) * 8000); wb.setInt16(44 + i * 4, v, true); wb.setInt16(46 + i * 4, v, true); }
+		window.prompt = (q, suggestion) => suggestion;
+		const sn = await DM.importSound(new File([wb.buffer], 'My Step!.wav', { type: 'audio/wav' }), 'steps');
+		ok('sound import: name cleaned up', sn === 'my_step', String(sn) + ' ' + alerts.join(' | '));
+		const wurl = window.DM_FILES['romfs/audio/steps/my_step.wav'] || '';
+		const wbytes = wurl.includes(',') ? Uint8Array.from(atob(wurl.split(',')[1]), c => c.charCodeAt(0)) : new Uint8Array(44), hv = new DataView(wbytes.buffer);
+		ok('sound import: a 22050 Hz mono 16-bit WAV, 50 ms long', String.fromCharCode(...wbytes.slice(0, 4)) === 'RIFF' && hv.getUint16(22, true) === 1 &&
+			hv.getUint32(24, true) === 22050 && hv.getUint16(34, true) === 16 && Math.abs(hv.getUint32(40, true) - 2205) < 20,
+			[hv.getUint16(22, true), hv.getUint32(24, true), hv.getUint32(40, true)].join());
+		ok('sound import: usable right away', DM.S.sounds.steps.has('my_step'));
+		// Music and ambient: Ogg Vorbis is copied as it is; anything else goes in as a WAV only if you agree.
+		const oggBytes = Uint8Array.from(atob(window.TEST_OGG), c => c.charCodeAt(0));
+		const on = await DM.importSound(new File([oggBytes], 'Tiny Loop.ogg', { type: 'audio/ogg' }), 'ambient');
+		const oggUrl = window.DM_FILES['romfs/audio/ambient/tiny_loop.ogg'] || '';
+		ok('ogg import: copied as it is', on === 'tiny_loop' && atob(oggUrl.split(',')[1] || '').length === oggBytes.length && DM.S.sounds.ambient.get('tiny_loop') === 'ogg', String(on) + ' ' + alerts.join(' | '));
+		window.confirm = () => false;
+		const refused = await DM.importSound(new File([wb.buffer], 'song.wav', { type: 'audio/wav' }), 'music');
+		window.confirm = () => true;
+		ok('a non-Ogg song needs a yes to go in as a WAV', refused === null && !('romfs/audio/music/song.wav' in window.DM_FILES));
+		const fakeOpus = new Uint8Array(64); fakeOpus.set([79, 103, 103, 83]); 'OpusHead'.split('').forEach((c, i) => { fakeOpus[28 + i] = c.charCodeAt(0); });
+		ok('Ogg Opus is refused', await DM.importSound(new File([fakeOpus], 'x.opus.ogg'), 'music') === null && alerts.some(a => a.includes('Opus')));
+
+		// Ctrl+S while still typing in a box saves what was typed (the box's change event hadn't fired yet).
+		DM.openDream('hallway');
+		clickTile('c');
+		const capBox = $('capEdit');
+		capBox.focus();
+		capBox.value = 'sit down';
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }));
+		await sleep(300);
+		ok('Ctrl+S while typing keeps the typed caption', /\ncaption c sit down\n/.test(window.DM_FILES['romfs/dreams/hallway.txt'] || ''),
+			(window.DM_FILES['romfs/dreams/hallway.txt'] || '').split('\n').filter(l => l.startsWith('caption')).join() || 'no caption line');
 	} catch (e) {
 		out.push('ERROR ' + e.stack);
 	}

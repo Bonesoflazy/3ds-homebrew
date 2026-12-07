@@ -182,9 +182,9 @@ MoodPoint day_live_point(void)
 	return p;
 }
 
-const char* day_start_dream(void)
+const char* day_start_dream(bool opening)
 {
-	if (s_chart.days_total == 0 || s_numDreams == 0) return s_first;
+	if (opening || s_chart.days_total == 0 || s_numDreams == 0) return s_first;
 
 	// Aim near the average of the last few days, plus some randomness, then pick a dream with chances that fall off
 	// with distance from that aim (so a far-off dream can still come up now and then).

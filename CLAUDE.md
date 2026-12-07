@@ -47,8 +47,16 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   and replace by exact `index()` matches that must occur once. **Never** put `$1` in a double-quoted string passed as a sub argument:
   Perl fills it in before the match, so the matched text is silently deleted (this once dropped 12 lines from a source file).
   Escaping is unreliable too: a `\\n` meant for a C string reached perl as `\n`, even inside a quoted `<<'EOF'` heredoc.
-  `q{...}` breaks on unbalanced braces. The robust way is to keep the old/new text in a separate file written with the Write
-  tool: pairs separated by a `=====` line, which a small perl script applies with exact `index()` matches.
+  `q{...}` breaks on unbalanced braces. Never use `|` as the `s|...|...|` delimiter when the text contains `||`
+  (C's or): the escaped `\|` becomes regex alternation, the empty branch matches at the start of the file, and the
+  replacement lands on line 1 (it broke hud.c once). The robust way is to keep the old/new text in a separate file written with the Write
+  tool: pairs separated by a `=====` line, which a small perl script applies with exact `index()` matches. Each old text
+  then ends with a newline, so it must be whole lines (the start of a longer line doesn't match). Keep one pairs file
+  per target file. To match part of a line, strip that final newline with `s/\n\z//`, not `chomp`: with `local $/`
+  (slurp mode) `chomp` removes nothing.
+- **Temporarily changing a romfs file for an emulator test:** restore it with something that updates its date
+  (`cp`, or `touch` it afterwards). PowerShell's `Copy-Item` keeps the old date, so make won't rebuild the `.3dsx`, and
+  it silently keeps the test version (the `.cia` always repacks).
 - **Invisible characters in written files:** a JS escape for U+FEFF (backslash, `u`, `FEFF`) in content passed to the Write or
   Edit tool lands in the file as the literal (invisible) BOM character. In JS write `String.fromCharCode(0xFEFF)` instead, and check new files with
   `LC_ALL=C grep -n '[^ -~	]' file` for stray non-ASCII.
@@ -69,6 +77,68 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   (`C3D_AlphaTest(false, ...)`, `C3D_AlphaBlend(... GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA ...)`). Re-bind all 3D state every frame.
 - **citro3d fog:** the hardware fog LUT is indexed by the non-linear z-buffer depth, so for near ≈ 0.05 almost the whole visible range
   falls in one or two LUT entries. Do distance fog per-vertex in the shader instead (see ijusthitmyhead's `world.v.pica`).
+- **Azahar is more forgiving than the real GPU.** Something that runs in the emulator can still hang a real 3DS (lit black
+  screens). Before using a GPU feature in a new way, find a hardware-tested project that does the same (`gh search code
+  "<function>"`: mGBA's and TIC-80's 3DS ports, sms-3ds, OpenLara...) and copy its pattern. That is quicker than test builds.
+- **Vertex shader outputs (hard hardware rule):** write every output register **exactly once**, with one whole-register `mov`
+  from a temporary, and give `texcoord0w` its own output register (`.out outtc0w texcoord0w`). Writing an output in pieces
+  (`outtc0.xy` and then `outtc0.z` as texcoord0w) hung the real GPU on the first frame while Azahar ran it fine; sms-3ds's
+  `gx_proj.v.pica` records the same lock-up. (Writing `outpos` with four `dp4`s is the one piecewise pattern every example uses.)
+- **Rendering at low resolution / retro effects with citro3d** (ijusthitmyhead's render.c does all of these):
+  - Render 3D into an **RGBA8** VRAM texture (`C3D_TexInitVRAM` + `C3D_RenderTargetCreateFromTex`, as mGBA/TIC-80 do), call
+    `C3D_SetViewport` after `C3D_FrameDrawOn` to use only part of it, use the non-Tilt projection (`Mtx_PerspStereo`), then draw
+    it on the screen with `C2D_DrawImageAt` and a `Tex3DS_SubTexture` whose top v = used height / texture height and bottom
+    v = 0: it comes out upright. Turn blending off for that draw and `C2D_Flush()` before re-enabling it.
+    PICA erratum (from mGBA): a viewport past x 1023 drops polygons, past y 1016 hangs the GPU.
+  - `C3D_RenderTargetClear`'s colour is written raw in the target's format: 0xRRGGBBAA for RGBA8.
+  - **Clear every screen target every frame, colour and depth** (`C2D_TargetClear`, which also flushes and FrameSplits),
+    even when a full-screen picture covers it. VRAM is **not** zeroed when an app starts on a real 3DS (it holds whatever the
+    HOME Menu left), but Azahar starts it zeroed. citro2d depth-tests (`GPU_GEQUAL`), so against an uncleared depth buffer
+    parts of the stretched picture failed: the top screen showed black/blue strips, pure cyan and old text from other
+    memory, only on hardware.
+  - **Desaturating** (fading the colour out of) a picture drawn with citro2d: `C2D_SetTintMode(C2D_TintLuma)` and
+    `C2D_PlainImageTint(&tint, colour, amount)` mix it toward its greyscale × colour; flush, then set `C2D_TintSolid`
+    back (other tints expect it). A citro2d built-in that other homebrew uses this way (SnakeEngine's BWShader), so no
+    texture-combiner dot3 of your own is needed. ijusthitmyhead drains its world picture this way at the end of a night.
+  - **Blending a picture over another by a fixed amount** when its alpha can't be trusted (a citro3d render target's
+    alpha is whatever the fragments wrote): `C3D_BlendingColor(alpha << 24)` and
+    `C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_CONSTANT_ALPHA, GPU_ONE_MINUS_CONSTANT_ALPHA, ...)`, as
+    red-viper does. With citro2d, `C2D_Flush()` before changing it: the blend is GPU state, used when citro2d flushes.
+    ijusthitmyhead's end-of-night blur averages shifted copies this way (alphas 1/2, 1/3, 1/4, 1/5).
+  - A 16-bit (RGB565) top screen or render target under citro3d: no hardware-tested project does either, so neither is a
+    known-safe way to get colour banding yet.
+  - Affine (PS1-style) textures: set the texture's type to `GPU_TEX_PROJECTION` and send (uv·w, w) as texcoord0 and texcoord0w
+    (each its own output register, see above), with **w raised to a positive floor first** (`max`, e.g. 0.25): polygons
+    reaching behind the eye have w < 0 there, near-plane clipping then mixes with a negative weight and throws the texture
+    coordinate far outside its picture (holes through alpha-tested walls on hardware, none in Azahar). Vertex snapping:
+    `rcp`, `flr` in the shader.
+- **Repeating (wrapping) or scrolling textures can't come from an atlas**: `GPU_REPEAT` wraps the whole sheet, not one
+  picture. Convert that PNG to its own `.t3x` too (power-of-two sides) and give it its own UVs (0–1, no half-texel inset).
+  ijusthitmyhead's Makefile builds `romfs/gfx/single/<name>.t3x` from every texture for this.
+- **Sound (ndsp):** `ndspInit()` fails without `sdmc:/3ds/dspfirm.cdc` (a real 3DS gets it from DSP1, part of the usual
+  Luma setup), so an app must run silently when it fails and should say why. **Azahar** needs the file too, but its HLE DSP
+  ignores the contents: a 1 KB placeholder at `%APPDATA%\Azahar\sdmc\3ds\dspfirm.cdc` is in place. For streaming, copy
+  devkitPro's `audio/ogg-vorbis-decoding` example (hardware-tested): the ndsp frame callback signals a LightEvent, and a
+  thread one priority above the main thread refills the wave buffers that are FREE/DONE. Claude can't hear Azahar; check
+  sound with an on-screen readout (`ndspChnGetSamplePos`, counters), not by ear.
+- **Compressed sound:** devkitPro's `3ds-libvorbisidec` + `3ds-libogg` (Tremor, Ogg Vorbis) are installed (2026-12-06);
+  link `-lvorbisidec -logg` with `$(PORTLIBS)` in LIBDIRS, as `examples/3ds/audio/ogg-vorbis-decoding` does. Ogg is about
+  a tenth the size of a WAV (ijusthitmyhead's sounds went from 9.4 MB to 0.6 MB). `3ds-opusfile` also exists, but a
+  browser can't write Ogg Vorbis or Opus files either, so the user exports Ogg from Audacity. **ffmpeg** (winget
+  `Gyan.FFmpeg`, on the PATH, with libvorbis) encodes Ogg here: `ffmpeg -i in.wav -ac 1 -c:a libvorbis -q:a 2 out.ogg`.
+- **Muting Azahar for tests:** in `qt-config.ini`'s `[Audio]` section, `volume=0` is ignored while `volume\default=true`, and
+  Azahar rewrites the file when it closes. Edit it only while Azahar is closed, and **grep both lines before launching**:
+  through Claude's Bash tool a `\\` in a sed or perl pattern reaches the program as one `\`, so
+  `s/^volume\\default=true$/.../` silently matched nothing twice and the tests played aloud. Match the backslash with
+  `.` instead (`s/^volume.default=true$/volume\\\\default=false/` style edits need `\\\\` in the replacement). Put both
+  lines back afterwards. **Azahar saves the file with CRLF** when it closes (Git Bash's `sed -n` and `od` after it hide the
+  `\r`), so a pattern ending in `$` stops matching after the first run: use `(\r?)$` and put `$1` back. Check with
+  `perl -ne 'print s/\r/<CR>/r if /^volume/'`.
+- **Headless Chrome's `--virtual-time-budget`** doesn't wait for work on other threads: `decodeAudioData` on a half-second
+  clip, or a second decode on the same page, didn't finish before the budget ran out, and the test page never printed.
+  Keep test clips tiny (50 ms), decode once per page, and read what you can from file headers instead of decoding.
+  Even one 50 ms decode loses the race now and then (about one run in three), so a test runner should rerun a page
+  that printed nothing (ijusthitmyhead's `run_tests.sh` tries 3 times).
 - `C3D_FVec` stores its components as w, z, y, x in memory. Keep that in mind when reading citro3d disassembly.
   `Mtx_RotateY(m, a, true)` is the standard right-handed rotation (a view yaw of `a` turns the camera right).
 

@@ -1,7 +1,9 @@
 // Bottom screen while dreaming: the day and dream name, the heart monitor on the left, the mood chart on the right with
 // today's point drifting as you go (SELECT switches it to a minimap, a building aid), any problems found in the dream
-// file, the controls, and GPU timings. Also the wake-up screens between days (the full-size chart).
+// file, the controls, and GPU timings. Also the wake-up screens between days (the full-size chart, and a faded
+// photograph of your last view). The look (colours, words, the waving panels, the eye, the halo) comes from ui.c.
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include "game.h"
 
@@ -22,16 +24,19 @@
 #define SMALL_CX    238
 #define SMALL_CY    (AREA_Y + 82)
 
-#define COL_BG      C2D_Color32(0x16, 0x11, 0x22, 0xFF)
-#define COL_WHITE   C2D_Color32(0xF4, 0xEE, 0xFF, 0xFF)
-#define COL_DIM     C2D_Color32(0x9C, 0x92, 0xB8, 0xFF)
+#define COL_WHITE   ui_col(ui.text, 1)
+#define COL_DIM     ui_col(ui.dim, 1)
 #define COL_YELLOW  C2D_Color32(0xFF, 0xD8, 0x5A, 0xFF)
 #define COL_YOU     C2D_Color32(0xFF, 0x6A, 0x8A, 0xFF)
-#define COL_HEART   C2D_Color32(0xFF, 0x4E, 0x6E, 0xFF)
+#define COL_HEART   ui_col(ui.heart, 1)
+#define WAKE_BG     0x08060C
+
+#define DRIFT_TIME  3.5f    // how long the title drifts apart
 
 static C2D_TextBuf s_buf;
+static float s_driftAt = -100.0f, s_nextDrift = 20.0f;
 
-void hud_init(void) { s_buf = C2D_TextBufNew(2048); }
+void hud_init(void) { s_buf = C2D_TextBufNew(2048); ui_init(); }
 void hud_exit(void) { C2D_TextBufDelete(s_buf); }
 
 static void text(const char* s, float x, float y, float size, u32 color, u32 flags)
@@ -44,7 +49,7 @@ static void text(const char* s, float x, float y, float size, u32 color, u32 fla
 
 // C2D_Prepare doesn't touch blending or the alpha test, and the 3D world changes both: put back the normal
 // see-through blending that text edges need.
-static void prepare_2d(void)
+void hud_prepare_2d(void)
 {
 	C2D_Prepare();
 	for (int i = 1; i < 4; i++) C3D_TexEnvInit(C3D_GetTexEnv(i));
@@ -63,8 +68,9 @@ static void chart_pos(float cx, float cy, float size, MoodPoint m, float* x, flo
 
 // The chart centred on (cx, cy): calm to the right, uneasy to the left, bright up, dark down. Past days are joined
 // by a faint line, older ones dimmer. `live` (if not NULL) is today's point so far, drawn pulsing; `newest` lights up
-// the last recorded day instead (the wake-up screen).
-static void draw_chart(float cx, float cy, float size, const MoodPoint* live, bool newest, float t)
+// the last recorded day instead (the wake-up screen). The labels are tonight's words (ui.txt); `inside` puts the
+// left and right ones inside the box, where the small chart has room for longer words.
+static void draw_chart(float cx, float cy, float size, const MoodPoint* live, bool newest, float t, bool inside)
 {
 	float h = size / 2;
 	C2D_DrawRectSolid(cx - h, cy - h, 0.5f, size, size, C2D_Color32(0x22, 0x1A, 0x34, 0xFF));
@@ -78,10 +84,15 @@ static void draw_chart(float cx, float cy, float size, const MoodPoint* live, bo
 	C2D_DrawRectSolid(cx, cy - h, 0.5f, 1, size, axis);
 	C2D_DrawRectSolid(cx - h, cy, 0.5f, size, 1, axis);
 
-	text("calm",   cx + h + 4, cy - 6, 0.4f, COL_DIM, 0);
-	text("uneasy", cx - h - 4, cy - 6, 0.4f, COL_DIM, C2D_AlignRight);
-	text("bright", cx, cy - h - 13, 0.4f, COL_DIM, C2D_AlignCenter);
-	text("dark",   cx, cy + h + 1, 0.4f, COL_DIM, C2D_AlignCenter);
+	if (inside) {
+		text(ui_label(0), cx + h - 3, cy - 12, 0.38f, COL_DIM, C2D_AlignRight);
+		text(ui_label(1), cx - h + 3, cy - 12, 0.38f, COL_DIM, 0);
+	} else {
+		text(ui_label(0), cx + h + 4, cy - 6, 0.4f, COL_DIM, 0);
+		text(ui_label(1), cx - h - 4, cy - 6, 0.4f, COL_DIM, C2D_AlignRight);
+	}
+	text(ui_label(2), cx, cy - h - 13, 0.4f, COL_DIM, C2D_AlignCenter);
+	text(ui_label(3), cx, cy + h + 1, 0.4f, COL_DIM, C2D_AlignCenter);
 
 	const MoodPoint* days;
 	int n = day_history(&days);
@@ -155,16 +166,17 @@ static void draw_heart(float x, float y, float s, u32 col)
 	C2D_DrawTriangle(x - s * 1.02f, y - s * 0.05f, col, x + s * 1.02f, y - s * 0.05f, col, x, y + s * 1.1f, col, 0.6f);
 }
 
-static void draw_monitor(void)
+static void draw_monitor(float t)
 {
-	// The heart (throbbing on each beat) and the rate.
+	// The heart (throbbing on each beat), its halo, and the rate.
 	float pulse = heart_pulse();
 	int bpm = heart_bpm();
-	draw_heart(MON_X + 14, AREA_Y + 20, 7.0f + 2.5f * pulse, COL_HEART);
+	draw_heart(MON_X + 14, AREA_Y + 22, 7.0f + 2.5f * pulse, COL_HEART);
+	if (ui.halo_on) ui_halo(MON_X + 14, AREA_Y + 7, 7.5f, t);
 	char num[8];
 	snprintf(num, sizeof(num), "%d", bpm);
 	text(num, MON_X + 76, AREA_Y + 4, 1.0f, bpm >= 110 ? COL_HEART : COL_WHITE, C2D_AlignRight);
-	text("bpm", MON_X + 80, AREA_Y + 18, 0.45f, COL_DIM, 0);
+	text(ui.bpm, MON_X + 80, AREA_Y + 18, 0.45f, COL_DIM, 0);
 
 	// The trace: a dark green screen with a faint grid; the line sweeps left to right, newest brightest, with a
 	// small gap ahead of it where the old trace has been wiped.
@@ -176,14 +188,23 @@ static void draw_monitor(void)
 
 	int head;
 	const float* tr = heart_trace(&head);
+	const u8* marks;
+	const float* lo = heart_trace_lower(&marks);
 	float base = y0 + MON_TRACE_H * 0.64f, amp = MON_TRACE_H * 0.5f, left = x0 + 4;
 	for (int c = 0; c + 1 < HEART_TRACE_W; c++) {
 		int age  = (head - 1 - c + HEART_TRACE_W) % HEART_TRACE_W;      // 0 = just written
 		int age1 = (head - 2 - c + HEART_TRACE_W) % HEART_TRACE_W;      // column c + 1
 		if (age >= HEART_TRACE_W - MON_GAP || age1 >= HEART_TRACE_W - MON_GAP || age1 > age) continue;
-		int a = 255 - age * 170 / HEART_TRACE_W;
-		u32 col = C2D_Color32(0x6C, 0xFF, 0xA8, a);
+		u32 col = ui_col(ui.trace, 1.0f - age * (170.0f / 255.0f) / HEART_TRACE_W);
 		C2D_DrawLine(left + c, base - tr[c] * amp, col, left + c + 1, base - tr[c + 1] * amp, col, 1.5f, 0.55f);
+		// A shape's second line, and its centre dot.
+		if (!isnan(lo[c]) && !isnan(lo[c + 1]))
+			C2D_DrawLine(left + c, base - lo[c] * amp, col, left + c + 1, base - lo[c + 1] * amp, col, 1.5f, 0.55f);
+		if (marks[c] == HEART_MARK_PUPIL) C2D_DrawCircleSolid(left + c, base, 0.56f, 5.0f, col);
+		else if (marks[c] == HEART_MARK_BLOOM) {
+			C2D_DrawCircleSolid(left + c, base, 0.56f, 4.0f, col);
+			C2D_DrawCircleSolid(left + c, base, 0.57f, 2.0f, C2D_Color32(0x08, 0x16, 0x10, 0xFF));
+		}
 	}
 	// A bright dot where the sweep is.
 	int last = (head - 1 + HEART_TRACE_W) % HEART_TRACE_W;
@@ -194,20 +215,37 @@ static void draw_monitor(void)
 
 void hud_draw(C3D_RenderTarget* bottom, const Dream* d, const Player* p, HudMode mode)
 {
-	prepare_2d();
-	C2D_TargetClear(bottom, COL_BG);
+	hud_prepare_2d();
+	C2D_TargetClear(bottom, ui_col(ui.bg_bottom, 1));
 	C2D_SceneBegin(bottom);
+	float t = (osGetTime() % 3600000ULL) / 1000.0f;
+	ui_background(BOTTOM_W, BOTTOM_H, t);
+	ui_panel(MON_X - 5, AREA_Y - 2, MON_W + 10, AREA_H - 4, t, 0.0f);
+	ui_panel(SIDE_X - 2, AREA_Y - 2, BOTTOM_W - SIDE_X - 1, AREA_H - 4, t, 2.7f);
 
+	// The title drifts apart now and then (ui.txt "drift"), and settles back.
+	if (ui.drift > 0.0f && (t > s_nextDrift || s_nextDrift - t > ui.drift * 2.0f)) {
+		s_driftAt = t;
+		s_nextDrift = t + ui.drift * (0.6f + 0.8f * rand() / (float)RAND_MAX);
+	}
+	float since = t - s_driftAt;
+	float drift = since >= 0.0f && since < DRIFT_TIME ? sinf((float)M_PI * since / DRIFT_TIME) : 0.0f;
 	char title[80];
 	snprintf(title, sizeof(title), "Day %d  -  %s", day_number(), d->name);
-	text(title, BOTTOM_W / 2, 6, 0.6f, COL_WHITE, C2D_AlignCenter);
+	ui_drift_text(s_buf, title, BOTTOM_W / 2, 6, 0.6f, COL_WHITE, drift, t);
 
-	float t = osGetTime() / 1000.0f;
-	draw_monitor();
+	draw_monitor(t);
 	if (mode == HUD_MAP) draw_minimap(d, p, SIDE_X, AREA_Y + 4, SIDE_W, AREA_H - 8);
 	else {
 		MoodPoint live = day_live_point();
-		draw_chart(SMALL_CX, SMALL_CY, SMALL_CHART, &live, false, t);
+		draw_chart(SMALL_CX, SMALL_CY, SMALL_CHART, &live, false, t, true);
+	}
+	if (ui.eye) ui_eye(17, BOTTOM_H - 13, 10.0f, p->yaw, t);
+	if (ui.timer_numbers) {   // the night's time left as numbers too (ui.txt)
+		char left[16];
+		int s = (int)ceilf(ui_sleep.left);
+		snprintf(left, sizeof(left), "%d:%02d", s / 60, s % 60);
+		text(left, 32, BOTTOM_H - 13, 0.38f, COL_DIM, 0);
 	}
 
 	// Problems in the dream file, so they're easy to fix.
@@ -219,7 +257,7 @@ void hud_draw(C3D_RenderTarget* bottom, const Dream* d, const Player* p, HudMode
 		int more = d->num_warnings - shown + d->more_warnings;
 		if (more) { snprintf(line, sizeof(line), "...and %d more", more); text(line, 6, y, 0.4f, COL_YELLOW, 0); }
 	} else {
-		text("L/R sidestep   B run   SELECT map/chart   START quit", BOTTOM_W / 2, y + 8, 0.42f, COL_DIM, C2D_AlignCenter);
+		text(ui.controls, BOTTOM_W / 2, y + 8, 0.42f, COL_DIM, C2D_AlignCenter);
 	}
 
 	char perf[48];
@@ -227,32 +265,91 @@ void hud_draw(C3D_RenderTarget* bottom, const Dream* d, const Player* p, HudMode
 	text(perf, BOTTOM_W - 4, BOTTOM_H - 13, 0.38f, COL_DIM, C2D_AlignRight);
 }
 
+// The edges darkening and the eyelids closing over the top screen at the end of a night, on both eyes when the 3D
+// slider is up (the same on both: straight, full-width lids look the same at any depth).
+void hud_draw_lids(void)
+{
+	if (!ui.lids || (ui_sleep.lids <= 0.001f && ui_sleep.vignette <= 0.001f)) return;
+	float slider = osGet3DSliderState();
+	hud_prepare_2d();
+	C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+	for (int eye = 0; eye < (slider > 0.0f ? 2 : 1); eye++) {
+		C2D_SceneBegin(render_top_target(eye));
+		ui_vignette(TOP_W, TOP_H, ui_sleep.vignette);
+		ui_lids(TOP_W, TOP_H, ui_sleep.lids);
+	}
+	C2D_Flush();
+}
+
+// A filled rectangle of size w x h centred on (cx, cy), turned by angle radians.
+static void turned_rect(float cx, float cy, float w, float h, float angle, u32 col, float depth)
+{
+	float c = cosf(angle), s = sinf(angle), hx = w / 2, hy = h / 2;
+	float x[4], y[4];
+	static const float sx[4] = { -1, 1, 1, -1 }, sy[4] = { -1, -1, 1, 1 };
+	for (int i = 0; i < 4; i++) {
+		x[i] = cx + sx[i] * hx * c - sy[i] * hy * s;
+		y[i] = cy + sx[i] * hx * s + sy[i] * hy * c;
+	}
+	C2D_DrawTriangle(x[0], y[0], col, x[1], y[1], col, x[2], y[2], col, depth);
+	C2D_DrawTriangle(x[0], y[0], col, x[2], y[2], col, x[3], y[3], col, depth);
+}
+
+// The last view as an old photograph: a print on pale paper, a little crooked, faded toward cream, with two strips of
+// tape. a (0..1) fades it in from the background.
+static void draw_photo(C2D_Image img, float cx, float cy, float a)
+{
+	const float angle = -0.045f;
+	float pw = img.subtex->width + 14.0f, ph = img.subtex->height + 22.0f;
+	turned_rect(cx + 4, cy + 5, pw, ph, angle, C2D_Color32(0, 0, 0, (u8)(110 * a)), 0.3f);
+	turned_rect(cx, cy, pw, ph, angle, ui_col(ui_mix(WAKE_BG, ui.paper, a), 1), 0.31f);
+	// The picture sits a little above the paper's middle (a wider margin below, like an instant photo). Blending off:
+	// its alpha is whatever the cut-out textures left (see render_world).
+	float ox = sinf(-angle) * 4.0f, oy = -cosf(angle) * 4.0f;
+	C2D_ImageTint tint;
+	C2D_PlainImageTint(&tint, ui_col(ui_mix(WAKE_BG, 0xE8D8C0, a), 1), 1.0f - 0.62f * a);
+	C2D_Flush();
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+	C2D_DrawImageAtRotated(img, cx + ox, cy + oy, 0.32f, angle, &tint, 1.0f, 1.0f);
+	C2D_Flush();
+	C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+	u32 tape = C2D_Color32(0xF8, 0xF0, 0xD8, (u8)(120 * a));
+	turned_rect(cx - pw * 0.42f, cy - ph * 0.47f, 38, 11, angle - 0.6f, tape, 0.33f);
+	turned_rect(cx + pw * 0.42f, cy - ph * 0.47f, 38, 11, angle + 0.6f, tape, 0.33f);
+}
+
 void hud_draw_wake(C3D_RenderTarget* top_left, C3D_RenderTarget* top_right, C3D_RenderTarget* bottom, float t)
 {
-	prepare_2d();
+	hud_prepare_2d();
 
-	// Top screen (both eyes, flat): the day that just ended and the wake line, fading up.
+	// Top screen (both eyes, flat): the day that just ended, the photograph of your last view, and the wake line,
+	// fading up.
 	float a = fminf(t / 1.2f, 1.0f);
 	u8 alpha = (u8)(a * 255);
 	char day[24];
 	snprintf(day, sizeof(day), "Day %d", day_number() - 1);
+	C2D_Image photo;
+	bool has_photo = ui.photo && render_photo_image(&photo);
 	for (int eye = 0; eye < 2; eye++) {
 		C3D_RenderTarget* target = eye ? top_right : top_left;
 		if (eye && osGet3DSliderState() <= 0.0f) break;
-		C2D_TargetClear(target, C2D_Color32(0x08, 0x06, 0x0C, 0xFF));
+		C2D_TargetClear(target, ui_col(WAKE_BG, 1));
 		C2D_SceneBegin(target);
-		text(day, TOP_W / 2, 78, 1.1f, C2D_Color32(0xF4, 0xEE, 0xFF, alpha), C2D_AlignCenter);
+		if (has_photo) draw_photo(photo, TOP_W / 2, 104, a);
+		text(day, TOP_W / 2, has_photo ? 6 : 78, has_photo ? 0.8f : 1.1f, ui_col(ui.text, a), C2D_AlignCenter);
 		C2D_Text line;
 		C2D_TextParse(&line, s_buf, day_wake_line());
 		C2D_TextOptimize(&line);
-		C2D_DrawText(&line, C2D_WithColor | C2D_AlignCenter | C2D_WordWrap, TOP_W / 2, 130, 0.5f, 0.6f, 0.6f,
+		C2D_DrawText(&line, C2D_WithColor | C2D_AlignCenter | C2D_WordWrap, TOP_W / 2, has_photo ? 186 : 130, 0.5f, 0.6f, 0.6f,
 		             C2D_Color32(0xB8, 0xAE, 0xD0, alpha), 340.0f);
 	}
 
-	C2D_TargetClear(bottom, COL_BG);
+	C2D_TargetClear(bottom, ui_col(ui.bg_bottom, 1));
 	C2D_SceneBegin(bottom);
-	text("Your chart", BOTTOM_W / 2, 6, 0.6f, COL_WHITE, C2D_AlignCenter);
-	draw_chart(BOTTOM_W / 2, AREA_Y + AREA_H / 2 + 4, CHART_SIZE, NULL, true, t);
+	ui_background(BOTTOM_W, BOTTOM_H, t);
+	ui_panel(BOTTOM_W / 2 - CHART_SIZE / 2 - 56, AREA_Y - 10, CHART_SIZE + 112, CHART_SIZE + 46, t, 1.3f);
+	text(ui.wake_title, BOTTOM_W / 2, 6, 0.6f, COL_WHITE, C2D_AlignCenter);
+	draw_chart(BOTTOM_W / 2, AREA_Y + AREA_H / 2 + 4, CHART_SIZE, NULL, true, t, false);
 	if (day_save_failed()) text("Couldn't save the chart to the SD card.", BOTTOM_W / 2, AREA_Y + AREA_H + 8, 0.42f, COL_YELLOW, C2D_AlignCenter);
-	if (t > 1.0f) text("A: sleep again      START: quit", BOTTOM_W / 2, BOTTOM_H - 24, 0.5f, COL_WHITE, C2D_AlignCenter);
+	if (t > 1.0f) text(ui.wake_keys, BOTTOM_W / 2, BOTTOM_H - 24, 0.5f, COL_WHITE, C2D_AlignCenter);
 }

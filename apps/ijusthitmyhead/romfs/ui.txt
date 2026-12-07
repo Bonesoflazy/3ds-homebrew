@@ -1,0 +1,53 @@
+# The look of the bottom screen and the wake-up screen. A # starts a comment.
+# Colours are 6 hex digits RRGGBB (no #). Leave a line out to keep the game's own value.
+
+# ---- colours -----------------------------------------------------------------------------------
+bg_top      = 3B2B5E    # the background's gradient: its top...
+bg_bottom   = 18132C    # ...and its bottom (the corners drift slowly between the two)
+panel       = 251D3C    # the soft panels behind the heart monitor and the chart
+panel_edge  = 6A5A96    # their waving outline
+text        = F4EEFF    # the title, the heart rate and the keys
+dim         = 9C92B8    # quieter words: the chart's labels, "bpm", the controls
+heart       = FF4E6E    # the heart, and the heart rate when it races (110 and up)
+trace       = 6CFFA8    # the heart monitor's line
+halo_colour = FFE9A0    # the halo over the heart
+eye_iris    = 7046A8    # the eye in the corner
+photo_paper = F2E8D8    # the paper around the photograph on the wake-up screen
+
+# ---- words -------------------------------------------------------------------------------------
+bpm        = bpm
+controls   = L/R sidestep   B run   SELECT map/chart   START quit
+wake_title = Your chart
+wake_keys  = A: sleep again      START: quit
+
+# The mood chart's four labels. Each night picks one word from each list (commas between them, up to 8,
+# each up to 23 letters), so the chart reads a little differently every time you sleep.
+label_calm   = calm, still, hushed, soft, slow
+label_uneasy = uneasy, restless, crawling, wrong, itchy
+label_bright = bright, awake, golden, open, loud
+label_dark   = dark, heavy, under, deep, closed
+
+# ---- strange touches ---------------------------------------------------------------------------
+wave   = 1.5     # how far the panels' edges wave, in pixels (0 = still, up to 4)
+drift  = 40      # about every so many seconds the title drifts apart for a moment (0 = never)
+eye    = on      # an eye in the bottom-left corner that looks the way you face (north = up) and blinks;
+                 # it is also the night's clock: its lids droop and its blinks grow slow as the night goes on
+halo   = on      # a halo floating over the heart
+glyphs = on      # when something startles you, the heart monitor draws an eye or a flower instead of a beat
+photo  = on      # the wake-up screen shows your last view as a faded photograph
+
+# ---- falling asleep (the end of a night) ------------------------------------------------------
+# A while before the end the top screen darkens around its edges and the colour starts to drain;
+# then your eyelids close over it, with slow blinks, while the world blurs; in the last seconds
+# the world shakes, lightly at first and violently at the end, until all is dark. The eye in the
+# corner closes with them.
+lids          = on       # the darkening and the eyelids (off = the old 3-second fade to black instead)
+dim_seconds   = 15       # how long before the end the edges start to darken and the colour to drain
+lid_seconds   = 10       # how long before the end the eyelids start to close (at most half the night)
+lid_colour    = 080808   # the eyelids and the darkness: black or a very dark grey
+drain         = on       # the colour drains out (needs pixel_size 2 or more in game.txt)
+drain_colour  = DCD8E6   # the grey it drains to is tinted with this
+blur          = on       # the world blurs while the eyelids close (also needs pixel_size 2 or more)
+shake_seconds = 3        # the world shakes for this long before the end...
+shake         = 1        # ...this hard at the very end (0 = no shake, up to 2)
+timer_numbers = off      # on = also show the minutes left as numbers, next to the eye

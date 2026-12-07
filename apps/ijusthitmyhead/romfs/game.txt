@@ -1,15 +1,36 @@
 # Game settings. A # starts a comment.
 
 first_dream = garden     # the dream you start in on day 1 (a file name in dreams/, without .txt)
-day_minutes = 8          # how long a night of dreaming lasts before it fades out (can be a fraction, like 0.5)
+day_minutes = 4          # how long a night of dreaming lasts before it fades out (can be a fraction, like 0.5)
 
-# The heart monitor (bottom screen, left), in beats per minute. The heart drifts toward
-#   heart_rest - (dream's calm x heart_uneasy) - (dream's bright x heart_dark) + walking/running
-# so an uneasy, dark dream sets it racing and a calm, bright one slows it (mood is in each dream file).
+# The heart monitor (bottom screen, left), in beats per minute. The heart drifts toward heart_rest, plus the dream's
+# mood (in each dream file), plus walking/running. An uneasy, dark dream sets it racing; a calm, bright one slows it.
+# The uneasy and dark sides count more than the calm and bright ones, so a frightening dream gets the heart high
+# quickly: mood -10 -10 is 62 + 50 + 30 = 142 standing still; -5 -5 is 102. (It never shows above 175.)
 heart_rest   = 62     # in a dream with mood 0 0, standing still
-heart_uneasy = 2      # per point of mood on the calm/uneasy axis
-heart_dark   = 1      # per point on the bright/dark axis
+heart_uneasy = 5      # added per point of unease (calm below 0)
+heart_dark   = 3      # added per point of darkness (bright below 0)
+heart_calm   = 2      # taken away per point of calm (calm above 0)
+heart_bright = 1      # taken away per point of brightness (bright above 0)
 heart_walk   = 8      # added while walking
 heart_run    = 22     # added while running (instead of heart_walk)
 heart_link   = 25     # a jolt when you fall into another dream; it fades over several seconds
 heart_fall   = 60     # the most a long fall off an edge adds
+
+# The old-game look of the top screen. Try different values, rebuild, and see what you like.
+pixel_size = 2        # 1 = the 3DS's full sharpness, 2 = half (chunky pixels, like old consoles), 3 or 4 = chunkier
+wobble     = 1        # corners of the world snap to a grid this many pixels wide, so it shivers as you move (0 = off)
+warp       = 1        # textures bend and swim instead of staying in correct perspective (0 = off, 0.5 = a little, 1 = full)
+frame_rate = 60       # 30 for the slightly choppy feel of the era
+
+# Lamp light (dreams with a darkness setting). A tile with "glow N" lights up its surroundings. If it shows any of these
+# pictures in its frames (object_frames or frames), it only gives light while one of them is showing: a lamp that
+# flickers to lamp_dim flickers its light, and something that turns into a lamp lights up. Commas between names.
+lamp_pictures = lamp
+
+# Sound (each dream picks its music and ambient loop; footsteps are in audio/steps.txt).
+# How loud each kind of sound is, 0 (off) to 1:
+volume_music   = 1
+volume_ambient = 1
+volume_steps   = 0.8
+volume_heart   = 1      # the heart monitor's quiet beep and the hum when it draws a flower or an eye

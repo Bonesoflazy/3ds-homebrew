@@ -67,13 +67,13 @@ CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++11
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=3dsx.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
-LIBS	:= -lcitro2d -lcitro3d -lctru -lm
+LIBS	:= -lcitro2d -lcitro3d -lvorbisidec -logg -lctru -lm
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
 # include and lib
 #---------------------------------------------------------------------------------
-LIBDIRS	:= $(CTRULIB)
+LIBDIRS	:= $(PORTLIBS) $(CTRULIB)
 
 
 #---------------------------------------------------------------------------------
@@ -182,15 +182,21 @@ endif
 TEXTURE_DIRS	:=	$(GRAPHICS)/textures $(GRAPHICS)/objects
 TEXTURE_PNGS	:=	$(sort $(wildcard $(GRAPHICS)/textures/*.png)) $(sort $(wildcard $(GRAPHICS)/objects/*.png))
 TEXTURE_ATLAS	:=	$(GFXBUILD)/textures.t3x
+# Each gfx/textures PNG also on its own, for tiles that scroll (a repeating picture can't live in the atlas).
+SINGLE_T3X	:=	$(patsubst $(GRAPHICS)/textures/%.png,$(GFXBUILD)/single/%.t3x,$(wildcard $(GRAPHICS)/textures/*.png))
 
 #---------------------------------------------------------------------------------
-all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) $(TEXTURE_ATLAS)
+all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) $(TEXTURE_ATLAS) $(SINGLE_T3X)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 $(TEXTURE_ATLAS): $(TEXTURE_PNGS) $(TEXTURE_DIRS) | $(GFXBUILD)
 	@echo textures: $(notdir $(TEXTURE_PNGS))
 	@tex3ds --atlas -f rgba8888 -z auto -o $@ $(TEXTURE_PNGS)
 	@printf '%s\n' $(basename $(notdir $(TEXTURE_PNGS))) > $(GFXBUILD)/textures.txt
+
+$(GFXBUILD)/single/%.t3x: $(GRAPHICS)/textures/%.png
+	@mkdir -p $(GFXBUILD)/single
+	@tex3ds -f rgba8888 -z auto -o $@ $<
 
 #---------------------------------------------------------------------------------
 # make cia: builds the .elf (and romfs graphics) first, then packages a .cia

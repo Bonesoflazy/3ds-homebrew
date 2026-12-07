@@ -1,0 +1,62 @@
+# An uneasy peace...
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = An uneasy peace...
+sky    = 80AAFF
+fog    = 3.5 8
+light  = FFFFFF
+facing = north
+mood   = 8.5 -4
+sky_top = FFFFFF
+darkness = 0.8
+lamp_colour = FEB44D
+ambient = hollow_wind 0.3
+sky_picture = clouds 4
+
+tile .  height 0  top grass
+tile @  height 0  top Path  spawn
+tile #  height 2  top brick
+tile ,  height 0  top grass  object tree
+tile =  height 0  top grass  object flower
+tile -  height 0  top grass  object lamp  glow 13
+tile +  height 0  top Path
+tile *  height 0.5  top grass  side stone
+tile :  height 1  top grass  side stone
+tile ;  height 1.5  top grass  side stone
+tile ~  height 0  top grass  object stranger  size 0.5  object_frames stranger,stranger,eye  fps 1.25  link Water   # Doesn't this place remind you of some kind of murder or something?
+tile a  height 0  top grass
+
+map:
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;::::::::::::::::::::::::::::::;
+;:****************************:;
+;:*.-........................*:;
+;:*.+........,+++++++...,....*:;
+;:*.+,+,.++++++..-.,+..+..~..*:;
+;:*.+.+=.+,-.,+..,..+..+++++.*:;
+;:*.++++++....+.....+..+,.-..*:;
+;:*..,.+-+....+.....++++.....*:;
+;:*....+.+,...+.,....-.+..=..*:;
+;:*...-+,++++++++..,...+..,..*:;
+;:*..,.+...-,...+.,....++++..*:;
+;:*....+........+.....,+.....*:;
+;:*.++++...,....+......+.,.+.*:;
+;:*.+.,+........+-.+++++...+.*:;
+;:*.+...........+,.....+...+.*:;
+;:*.+.....,.....@....,-+++++.*:;
+;:*-+..=....,...+......+...+.*:;
+;:*.+,...-+++++++.....,+...+.*:;
+;:*.+...,.......+..-..++.,.+.*:;
+;:*.+...........+++++++.-..+.*:;
+;:*.+....,.....,....,.++++++.*:;
+;:*.+++++++++-....,...+.,....*:;
+;:*.+,..-..+..........+...=..*:;
+;:*.+......++++++++++++++..,.*:;
+;:*.+...=..+..,.-.+.,-.+.....*:;
+;:*.-.....,+-.....+....+.,...*:;
+;:*....,...+....,.+....+.....*:;
+;:*..........................*:;
+;:****************************:;
+;::::::::::::::::::::::::::::::;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+end

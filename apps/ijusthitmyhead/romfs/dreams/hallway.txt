@@ -6,16 +6,20 @@ name   = The Long Hallway
 sky    = 120A14
 fog    = 1.5 9
 light  = FFE2C0
+darkness = 0.7
+lamp_colour = FFD8A0
 facing = north
 mood   = -4 -5
+breathe = 0.3 7       # the dark slowly closes in and opens up again
+ambient = hallway_hum 0.3
 
 tile #  height 2   top plaster  side plaster
 tile =  height 0   top boards   ceiling 2 plaster
 tile @  height 0   top boards   ceiling 2 plaster  spawn
-tile a  height 0   top boards   ceiling 2 plaster  object lamp    size 0.5      # little lamps in alcoves
+tile a  height 0   top boards   ceiling 2 plaster  object lamp    size 0.5  object_frames lamp,lamp,lamp_dim,lamp,lamp_dim  fps 8  glow 12   # little lamps in alcoves, flickering
 tile c  height 0   top boards   ceiling 2 plaster  object chair   size 0.6
 tile f  height 0   top boards   ceiling 2 plaster  object flower  size 0.6  ghost  link pier
-tile D  height 2   top plaster  side door  link any
+tile D  height 2  top plaster  side door
 tile E  height 2   top plaster  side door  link garden
 
 map:

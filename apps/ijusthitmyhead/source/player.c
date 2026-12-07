@@ -47,7 +47,7 @@ static bool can_stand(const Dream* d, float x, float z, float y)
 			if (!cell_ok(d, cx, cz, y)) ok = false;
 	for (int i = 0; i < d->num_objects; i++) {
 		const Object* o = &d->objects[i];
-		if (d->tiles[o->tile].ghost) continue;
+		if (d->tiles[o->tile].ghost || d->tiles[o->tile].shy > 0.0f) continue;   // shy ones vanish when you come close
 		float dx = x - o->x, dz = z - o->z, r = o->r + RADIUS;
 		if (dx * dx + dz * dz < r * r) { ok = false; touch(d, o->tile); }
 	}
@@ -69,11 +69,14 @@ static float ground(const Dream* d, float x, float z)
 	return d->fall_edges ? -1e9f : d->bottom;   // over nothing: fall forever (the day ends first)
 }
 
-void player_spawn(Player* p, const Dream* d)
+void player_spawn(Player* p, const Dream* d, bool night_start)
 {
-	int i = d->num_spawns > 1 ? rand() % d->num_spawns : 0;
-	p->x = d->spawns[i][0] + 0.5f;
-	p->z = d->spawns[i][1] + 0.5f;
+	bool start = night_start && d->num_starts > 0;
+	const u8 (*cells)[2] = start ? d->starts : d->spawns;
+	int n = start ? d->num_starts : d->num_spawns;
+	int i = n > 1 ? rand() % n : 0;
+	p->x = cells[i][0] + 0.5f;
+	p->z = cells[i][1] + 0.5f;
 	p->yaw = d->spawn_yaw;
 	const TileDef* t = dream_tile(d, (int)p->x, (int)p->z);
 	p->y = p->cam_y = t ? t->height : 0.0f;
@@ -118,7 +121,8 @@ int player_update(Player* p, const Dream* d, u32 held, circlePosition pad, float
 	if (dz != 0.0f && can_stand(d, p->x, p->z + dz, p->y)) p->z += dz;
 
 	// Touching without bumping: ghost objects you walk through, objects you're right up against, and floors
-	// without an object that lead somewhere.
+	// without an object that lead somewhere, once your feet are on them (not while falling past or above them:
+	// the pier's water, 5 below, leads to "wake" when you land on it).
 	for (int i = 0; i < d->num_objects; i++) {
 		const Object* o = &d->objects[i];
 		float ox = p->x - o->x, oz = p->z - o->z, r = o->r + RADIUS + TOUCH_REACH;
@@ -126,7 +130,7 @@ int player_update(Player* p, const Dream* d, u32 held, circlePosition pad, float
 	}
 	int cx = (int)floorf(p->x), cz = (int)floorf(p->z);
 	const TileDef* under = dream_tile(d, cx, cz);
-	if (under && under->object < 0) touch(d, d->cells[cz][cx]);
+	if (under && under->object < 0 && p->y <= under->height + 0.05f) touch(d, d->cells[cz][cx]);
 
 	float g = ground(d, p->x, p->z);
 	if (p->y > g + 0.001f) {
