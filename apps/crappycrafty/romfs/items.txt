@@ -1,0 +1,62 @@
+# Crappy Crafty's items (every block is an item too, with its block's name). One "item" line each:
+#
+#   item <id> <name>  setting value  setting value ...
+#
+# id        256-511, each used once. Saved worlds store item names, not ids, so ids can be changed.
+# name      one word, used by recipes.txt, blocks.txt's drop/rare and the saves.
+# title X   what the game shows (use _ for spaces)
+# picture X the picture (gfx/items/X.png or gfx/blocks/X.png, 16x16)
+# stack N   how many fit in one slot (default 64; tools are always 1)
+# tool X    pick, axe, shovel, sword or hoe (L on turf or soil tills it; wears 1 a block)
+# tier N    which blocks a tool harvests: 1 wood/gold, 2 stone, 3 iron, 4 azure (blocks.txt "tier")
+# speed N   digging speed with the right kind of block (bare hands are 1)
+# uses N    how many blocks it breaks before it wears out (a sword wears 2 a block)
+# damage N  how hard it hits, in half hearts (for creatures, later)
+# heal N    eating it (L) gives back N half hearts at once
+# returns X what is left in your hand after eating (a bowl)
+# places X  L puts block X down (seeds plant grain_1 on tilled soil)
+
+item 256 stick       title Stick          picture stick
+item 257 coal        title Coal           picture coal
+item 258 charcoal    title Charcoal       picture charcoal
+item 259 iron_bar    title Iron_bar       picture iron_bar
+item 260 gold_bar    title Gold_bar       picture gold_bar
+item 261 azure       title Azure_shard    picture azure
+item 262 bowl        title Bowl           picture bowl
+item 263 broth       title Mushroom_broth picture broth      stack 1  heal 10  returns bowl
+item 264 wildpear    title Wildpear       picture wildpear   heal 4
+
+# Tools. Speeds and wear follow the old games: wood 2 / 59, stone 4 / 131, iron 6 / 250, azure 8 / 1561,
+# gold 12 / 32 (gold is fast but soft, and harvests like wood).
+item 270 wood_pick     title Wooden_pick    picture wood_pick     tool pick    tier 1  speed 2   uses 59    damage 2
+item 271 wood_axe      title Wooden_axe     picture wood_axe      tool axe     tier 1  speed 2   uses 59    damage 3
+item 272 wood_shovel   title Wooden_shovel  picture wood_shovel   tool shovel  tier 1  speed 2   uses 59    damage 1
+item 273 wood_sword    title Wooden_sword   picture wood_sword    tool sword   tier 1  speed 1.5 uses 59    damage 4
+item 274 stone_pick    title Stone_pick     picture stone_pick    tool pick    tier 2  speed 4   uses 131   damage 3
+item 275 stone_axe     title Stone_axe      picture stone_axe     tool axe     tier 2  speed 4   uses 131   damage 4
+item 276 stone_shovel  title Stone_shovel   picture stone_shovel  tool shovel  tier 2  speed 4   uses 131   damage 2
+item 277 stone_sword   title Stone_sword    picture stone_sword   tool sword   tier 2  speed 1.5 uses 131   damage 6
+item 278 iron_pick     title Iron_pick      picture iron_pick     tool pick    tier 3  speed 6   uses 250   damage 4
+item 279 iron_axe      title Iron_axe       picture iron_axe      tool axe     tier 3  speed 6   uses 250   damage 5
+item 280 iron_shovel   title Iron_shovel    picture iron_shovel   tool shovel  tier 3  speed 6   uses 250   damage 3
+item 281 iron_sword    title Iron_sword     picture iron_sword    tool sword   tier 3  speed 1.5 uses 250   damage 8
+item 282 gold_pick     title Gold_pick      picture gold_pick     tool pick    tier 1  speed 12  uses 32    damage 2
+item 283 gold_axe      title Gold_axe       picture gold_axe      tool axe     tier 1  speed 12  uses 32    damage 3
+item 284 gold_shovel   title Gold_shovel    picture gold_shovel   tool shovel  tier 1  speed 12  uses 32    damage 1
+item 285 gold_sword    title Gold_sword     picture gold_sword    tool sword   tier 1  speed 1.5 uses 32    damage 4
+item 286 azure_pick    title Azure_pick     picture azure_pick    tool pick    tier 4  speed 8   uses 1561  damage 5
+item 287 azure_axe     title Azure_axe      picture azure_axe     tool axe     tier 4  speed 8   uses 1561  damage 6
+item 288 azure_shovel  title Azure_shovel   picture azure_shovel  tool shovel  tier 4  speed 8   uses 1561  damage 4
+item 289 azure_sword   title Azure_sword    picture azure_sword   tool sword   tier 4  speed 1.5 uses 1561  damage 10
+
+# Farming: hoes in each material (tier does nothing for a hoe; uses as the other tools), seeds from tall grass and
+# grain, grain from ripe grain, dough (three grain) baked into a loaf in a kiln.
+item 290 wood_hoe      title Wooden_hoe     picture wood_hoe      tool hoe     tier 1  speed 1   uses 59    damage 1
+item 291 stone_hoe     title Stone_hoe      picture stone_hoe     tool hoe     tier 2  speed 1   uses 131   damage 1
+item 292 iron_hoe      title Iron_hoe       picture iron_hoe      tool hoe     tier 3  speed 1   uses 250   damage 1
+item 293 gold_hoe      title Gold_hoe       picture gold_hoe      tool hoe     tier 1  speed 1   uses 32    damage 1
+item 294 azure_hoe     title Azure_hoe      picture azure_hoe     tool hoe     tier 4  speed 1   uses 1561  damage 1
+item 295 seeds         title Seeds          picture seeds         places grain_1
+item 296 grain         title Grain          picture grain
+item 297 dough         title Dough          picture dough
+item 298 loaf          title Loaf           picture loaf          heal 8

@@ -1,0 +1,90 @@
+# Crappy Crafty's blocks. One "block" line each:
+#
+#   block <id> <name>  setting value  setting value ...
+#
+# id       0-255, each used once (0 is always air). Saved worlds store these numbers, so never
+#          change a block's id once worlds exist; add new blocks with new ids.
+# name     one word, used by other lines here and by the code (some names the code needs).
+# title X  what the game shows (use _ for spaces: Coal_seam).
+# texture X           the picture on every face (gfx/blocks/X.png, 16x16)
+# top X / bottom X / side X   per-face pictures (override texture)
+# shape    cube (default), cross (two crossed pictures: plants), liquid, low (a cube cut to "height"), none
+# height N for shape low: how high it is, in 1/16 of a block (default 8)
+# pass     solid (default), cutout (see-through pixels: leaves, plants), translucent (water, ice)
+# solid    yes/no: you bump into it (cubes yes, others no)
+# opaque   yes/no: hides faces behind it and stops all light (solid-pass cubes yes)
+# opacity  0-15: light lost passing through (leaves 1, water 3; opaque blocks 15)
+# light    0-15: light it gives off (torch 14)
+# replaceable   placing a block here just replaces it (water, tall grass)
+# needs_ground  breaks if the block under it goes (plants, torches)
+# hardness N    how tough it is (beta-style: stone 1.5, soil 0.5); -1 = unbreakable. Digging takes
+#               hardness x 30 / speed ticks (20 ticks = 1 second; bare hands have speed 1, tools more),
+#               or x 100 when what you hold can't harvest it (then it drops nothing)
+# tool X        pick, axe or shovel: the tool that digs it fast
+# tier N        lowest tool tier that gets a drop (0 = by hand; 1 wood or gold, 2 stone, 3 iron, 4 azure)
+# drop X        what breaking it gives: a block or item name (default: itself; none = nothing)
+# drop_count N  how many (default 1)
+# rare X C      also drops item X with chance C (0-1; 1 = always), e.g. rare wildpear 0.04
+# crop          planted only on tilled soil (implies needs_ground); see the Farming lines
+# grows X       the next growth stage (crops)
+# front X       a picture for the front face, which faces you when you place it
+# ui X          L opens a window: bench (3x3 crafting), kiln (smelting) or crate (storage)
+# sound X       footsteps and digging: grass, stone, wood, gravel, sand, snow, glass (breaks with a shatter)
+#               or none. Default: wood for axe blocks, gravel for shovel blocks, grass for plants, else stone
+
+block 1  stone        title Stone        texture stone          hardness 1.5  tool pick  tier 1  drop rubble
+block 2  turf         title Turf         top turf_top  side turf_side  bottom soil  hardness 0.6  tool shovel  drop soil  sound grass
+block 3  soil         title Soil         texture soil           hardness 0.5  tool shovel
+block 4  rubble       title Rubble       texture rubble         hardness 2    tool pick  tier 1
+block 5  planks       title Planks       texture planks         hardness 2    tool axe
+block 6  anchorstone  title Anchorstone  texture anchorstone    hardness -1
+block 7  water        title Water        texture water  shape liquid  pass translucent  solid no  opaque no  opacity 3  replaceable  hardness -1  drop none
+block 8  lava         title Lava         texture lava   shape liquid  solid no  opaque no  opacity 15  light 15  replaceable  hardness -1  drop none
+block 9  sand         title Sand         texture sand           hardness 0.5  tool shovel  sound sand
+block 10 shingle      title Shingle      texture shingle        hardness 0.6  tool shovel
+block 11 sandrock     title Sandrock     top sandrock_top  bottom sandrock_top  side sandrock_side  hardness 0.8  tool pick  tier 1  sound sand
+block 12 log          title Log          top log_top  bottom log_top  side log_side        hardness 2  tool axe
+block 13 leaves       title Leaves       texture leaves  pass cutout  opaque no  opacity 1  hardness 0.2  drop none  rare wildpear 0.04  sound grass
+block 14 pine_log     title Pine_log     top pine_log_top  bottom pine_log_top  side pine_log_side  hardness 2  tool axe
+block 15 pine_needles title Pine_needles texture pine_needles  pass cutout  opaque no  opacity 1  hardness 0.2  drop none  sound grass
+block 16 ash_log      title Ashwood_log  top ash_log_top  bottom ash_log_top  side ash_log_side  hardness 2  tool axe
+block 17 ash_leaves   title Ashwood_leaves  texture ash_leaves  pass cutout  opaque no  opacity 1  hardness 0.2  drop none  sound grass
+block 18 snow_turf    title Snowy_turf   top snow_top  side snow_turf_side  bottom soil  hardness 0.6  tool shovel  drop soil  sound snow
+block 19 ice          title Ice          texture ice  pass translucent  opaque no  opacity 3  hardness 0.5  tool pick  drop none  sound glass
+block 20 clay         title Clay         texture clay           hardness 0.6  tool shovel
+block 21 coal_ore     title Coal_seam    texture coal_ore       hardness 3  tool pick  tier 1  drop coal
+block 22 iron_ore     title Iron_seam    texture iron_ore       hardness 3  tool pick  tier 2
+block 23 gold_ore     title Gold_seam    texture gold_ore       hardness 3  tool pick  tier 3
+block 24 azure_ore    title Azure_seam   texture azure_ore      hardness 3  tool pick  tier 3  drop azure
+block 25 tall_grass   title Tall_grass   texture tall_grass   shape cross  pass cutout  replaceable  needs_ground  hardness 0  drop none  rare seeds 0.125
+block 26 emberbloom   title Emberbloom   texture emberbloom   shape cross  pass cutout  needs_ground  hardness 0
+block 27 dewcup       title Dewcup       texture dewcup       shape cross  pass cutout  needs_ground  hardness 0
+block 28 thornstalk   title Thornstalk   texture thornstalk   shape cross  pass cutout  needs_ground  hardness 0.4
+block 29 dry_shrub    title Dry_shrub    texture dry_shrub    shape cross  pass cutout  replaceable  needs_ground  hardness 0  drop none
+block 30 capmushroom  title Capmushroom  texture capmushroom  shape cross  pass cutout  needs_ground  hardness 0  light 1
+block 31 torch        title Torch        texture torch        shape cross  pass cutout  needs_ground  light 14  hardness 0  sound wood
+block 32 glass        title Glass        texture glass  pass cutout  opaque no  hardness 0.3  drop none  sound glass
+block 33 workbench    title Workbench    top workbench_top  bottom planks  side workbench_side  hardness 2.5  tool axe  ui bench
+block 34 kiln         title Kiln         top kiln_top  bottom kiln_top  side kiln_side  front kiln_front  hardness 3.5  tool pick  tier 1  ui kiln
+block 35 kiln_lit     title Kiln         top kiln_top  bottom kiln_top  side kiln_side  front kiln_front_lit  light 13  hardness 3.5  tool pick  tier 1  ui kiln  drop kiln
+block 36 crate        title Crate        top crate_top  bottom crate_top  side crate_side  front crate_front  hardness 2.5  tool axe  ui crate
+# Found in abandoned villages.
+block 37 mossy_rubble     title Mossy_rubble      texture mossy_rubble      hardness 2    tool pick  tier 1
+block 38 weathered_planks title Weathered_planks  texture weathered_planks  hardness 2    tool axe
+# Made where water meets still lava (flowing lava only turns to rubble). Takes an azure pick.
+block 39 cinderstone      title Cinderstone       texture cinderstone       hardness 25   tool pick  tier 4
+
+# Farming. A hoe (L) turns turf or soil into tilled soil; seeds (L) plant grain_1 on it. Crops grow a stage now and
+# then (farm.c): quickest on wet tilled soil (water within 4 blocks), slower on dry, very slowly anywhere else (the
+# wild grain in old village fields). "crop" = only planted on tilled soil, falls if the ground goes;
+# "grows X" = the next stage.
+block 40 tilled_soil      title Tilled_soil  top tilled_soil      side soil  bottom soil  hardness 0.6  tool shovel  drop soil
+block 41 tilled_soil_wet  title Tilled_soil  top tilled_soil_wet  side soil  bottom soil  hardness 0.6  tool shovel  drop soil
+block 42 grain_1          title Grain        texture grain_1     shape cross  pass cutout  crop  hardness 0  drop seeds  grows grain_2  sound grass
+block 43 grain_2          title Grain        texture grain_2     shape cross  pass cutout  crop  hardness 0  drop seeds  grows grain_3  sound grass
+block 44 grain_3          title Grain        texture grain_3     shape cross  pass cutout  crop  hardness 0  drop seeds  grows grain_ripe  sound grass
+block 45 grain_ripe       title Ripe_grain   texture grain_ripe  shape cross  pass cutout  crop  hardness 0  drop seeds  drop_count 2  rare grain 1  sound grass
+
+# A straw bed: L on it (at night) sleeps till morning, and you wake there after dying. Sneak + L places against it.
+# "shape low" draws a cube cut to "height" sixteenths; it isn't solid, so you walk over it.
+block 46 straw_bed        title Straw_bed    top straw_bed_top  side straw_bed_side  bottom planks  shape low  height 5  pass solid  opaque no  opacity 0  needs_ground  hardness 0.3  tool axe  sound grass

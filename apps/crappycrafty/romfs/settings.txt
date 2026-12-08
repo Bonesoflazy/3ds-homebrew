@@ -1,0 +1,20 @@
+# Crappy Crafty settings. A copy at sd:/3ds/crappycrafty/settings.txt (same format) overrides these.
+
+render_distance = 4      # chunks around you that are drawn (2-6); 4 suits an original 3DS
+frame_rate = 30          # 30 or 60
+fov = 70                 # how wide you see, degrees (top to bottom of the screen)
+
+look_speed = 2.6         # turning speed with the face buttons, radians a second
+touch_look = 0.012       # turning per touch-screen pixel when you drag on the bottom screen
+invert_look = off        # on: up looks down
+auto_jump = on           # walking into a one-block step hops up it
+
+music_volume = 0.7       # 0-1: the songs that play now and then (0 = never)
+music_first = 10         # minutes: the first song starts at a random moment within this
+music_gap = 10 20        # minutes of quiet after each song: random between these two
+#                          The songs are the files in sd:/3ds/crappycrafty/music/ (.ogg, .mp3 or .wav):
+#                          add, remove or replace them there; a song is picked at random each time.
+ambient_volume = 0.8     # 0-1: wind, the cave drone and the rare far-off sounds
+sound_volume = 1.0       # 0-1: footsteps, digging, splashes...
+
+world = world1           # the world chosen first on the title screen (folder in sd:/3ds/crappycrafty/worlds/)

@@ -1,0 +1,76 @@
+; Crappy Crafty's world shader: transform, texture coordinate, light and per-vertex fog.
+;
+; Inputs (mesh.c's Vertex): v0 = position in 1/16 block from the section corner (the model-view matrix scales
+; and places it), v1 = atlas coordinate * 32767, v2 = (sky light 0-15, block light 0-15, face shade 0-255, -).
+; Light: level = max(sky - daySub, block) / 15, made brighter in the middle like old block games:
+; b = level / (4 - 3 level), then 5% ambient: b * 0.95 + 0.05, times the face shade. daySub (0 at noon, 11 at
+; night) darkens sky light only, so day and night need no remeshing. Fog (as in I Just Hit My Head): by view
+; depth, out in the colour's alpha as "how much of the surface is left"; texture stage 1 blends toward the sky.
+;
+; HARDWARE RULE (see the workspace notes): write every output register exactly once, with one whole-register mov
+; from a temporary.
+
+.fvec projection[4], modelView[4]
+.fvec fogParam            ; x = fog start (blocks), y = 1 / (fog end - fog start)
+.fvec lightParam          ; x = daySub
+
+.constf myconst(0.0, 1.0, 0.0000305185, 0.0666667)   ; 0, 1, 1/32767, 1/15
+.constf myconst2(4.0, -3.0, 0.95, 0.05)
+.constf myconst3(0.00392157, 0.0, 0.0, 0.0)         ; 1/255
+.alias  zeros myconst.xxxx
+.alias  ones  myconst.yyyy
+
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+.alias inpos v0
+.alias intex v1
+.alias inlt  v2
+
+.proc main
+	; position
+	mov r0.xyz, inpos.xyz
+	mov r0.w, ones
+	dp4 r1.x, modelView[0], r0
+	dp4 r1.y, modelView[1], r0
+	dp4 r1.z, modelView[2], r0
+	dp4 r1.w, modelView[3], r0
+	dp4 r2.x, projection[0], r1
+	dp4 r2.y, projection[1], r1
+	dp4 r2.z, projection[2], r1
+	dp4 r2.w, projection[3], r1
+	mov outpos, r2
+
+	; texture coordinate
+	mov r3, zeros
+	mul r3.xy, myconst.zz, intex.xy
+	mov outtc0, r3
+
+	; light: l = max(sky - daySub, block) / 15
+	add r4.x, -lightParam.x, inlt.x
+	max r4.x, zeros, r4.x
+	max r4.x, inlt.y, r4.x
+	mul r4.x, myconst.w, r4.x
+	; b = l / (4 - 3 l)
+	mul r4.y, myconst2.y, r4.x
+	add r4.y, myconst2.x, r4.y
+	rcp r4.z, r4.y
+	mul r4.x, r4.x, r4.z
+	; ambient and shade
+	mul r4.x, myconst2.z, r4.x
+	add r4.x, myconst2.w, r4.x
+	mul r4.w, myconst3.x, inlt.z
+	mul r4.x, r4.x, r4.w
+
+	; fog = clamp((depth - start) / (end - start), 0, 1), depth = -r1.z
+	add r5.x, -fogParam.x, -r1.z
+	mul r5.x, fogParam.y, r5.x
+	max r5.x, zeros, r5.x
+	min r5.x, ones, r5.x
+
+	mov r6.xyz, r4.xxx
+	add r6.w, ones, -r5.x
+	mov outclr, r6
+	end
+.end

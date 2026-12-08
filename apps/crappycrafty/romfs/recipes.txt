@@ -1,0 +1,69 @@
+# Crappy Crafty's crafting, smelting and fuel. Names are block or item names (blocks.txt, items.txt).
+# Where a recipe takes any of several things, join them with | (log|pine_log|ash_log).
+#
+# Shaped:     make <result> <count> rows <row>/<row>/<row>  <letter> <names>  <letter> <names> ...
+#             Each row is a line of the grid, top first; . is an empty cell. The shape can sit anywhere in
+#             the grid and may be mirrored left to right. A shape no bigger than 2x2 also works in the
+#             inventory's own grid; bigger ones need a workbench.
+# Shapeless:  make <result> <count> any <names> <names> ...      (one item per name, in any cells)
+# Smelting:   smelt <input> <output>        (a kiln, 10 seconds each)
+# Fuel:       fuel <names> <ticks>          (how long it burns, 20 ticks a second; 200 ticks smelts one item)
+
+# ---- basics ----
+make planks     4  any log|pine_log|ash_log
+make stick      4  rows P/P            P planks|weathered_planks
+make workbench  1  rows PP/PP          P planks
+make torch      4  rows C/S            C coal|charcoal  S stick
+make kiln       1  rows RRR/R.R/RRR    R rubble|mossy_rubble
+make crate      1  rows PPP/P.P/PPP    P planks
+make bowl       4  rows P.P/.P.        P planks
+make broth      1  any bowl capmushroom capmushroom
+
+# ---- tools: pick, axe, shovel, sword and hoe in each material ----
+make wood_pick     1  rows MMM/.S./.S.  M planks    S stick
+make wood_axe      1  rows MM/MS/.S     M planks    S stick
+make wood_shovel   1  rows M/S/S        M planks    S stick
+make wood_sword    1  rows M/M/S        M planks    S stick
+make stone_pick    1  rows MMM/.S./.S.  M rubble|mossy_rubble    S stick
+make stone_axe     1  rows MM/MS/.S     M rubble|mossy_rubble    S stick
+make stone_shovel  1  rows M/S/S        M rubble|mossy_rubble    S stick
+make stone_sword   1  rows M/M/S        M rubble|mossy_rubble    S stick
+make iron_pick     1  rows MMM/.S./.S.  M iron_bar  S stick
+make iron_axe      1  rows MM/MS/.S     M iron_bar  S stick
+make iron_shovel   1  rows M/S/S        M iron_bar  S stick
+make iron_sword    1  rows M/M/S        M iron_bar  S stick
+make gold_pick     1  rows MMM/.S./.S.  M gold_bar  S stick
+make gold_axe      1  rows MM/MS/.S     M gold_bar  S stick
+make gold_shovel   1  rows M/S/S        M gold_bar  S stick
+make gold_sword    1  rows M/M/S        M gold_bar  S stick
+make azure_pick    1  rows MMM/.S./.S.  M azure     S stick
+make azure_axe     1  rows MM/MS/.S     M azure     S stick
+make azure_shovel  1  rows M/S/S        M azure     S stick
+make azure_sword   1  rows M/M/S        M azure     S stick
+make wood_hoe      1  rows MS/.S        M planks    S stick
+make stone_hoe     1  rows MS/.S        M rubble|mossy_rubble    S stick
+make iron_hoe      1  rows MS/.S        M iron_bar  S stick
+make gold_hoe      1  rows MS/.S        M gold_bar  S stick
+make azure_hoe     1  rows MS/.S        M azure     S stick
+
+# ---- food ----
+make dough      1  any grain grain grain
+make straw_bed  1  rows GGG/PPP      G grain  P planks|weathered_planks
+
+# ---- smelting ----
+smelt iron_ore  iron_bar
+smelt gold_ore  gold_bar
+smelt sand      glass
+smelt dough     loaf
+smelt rubble    stone
+smelt mossy_rubble  stone
+smelt log       charcoal
+smelt pine_log  charcoal
+smelt ash_log   charcoal
+
+# ---- fuel ----
+fuel coal|charcoal                        1600
+fuel log|pine_log|ash_log|planks|weathered_planks  300
+fuel workbench|crate                      300
+fuel stick|bowl                           100
+fuel wood_pick|wood_axe|wood_shovel|wood_sword   200
