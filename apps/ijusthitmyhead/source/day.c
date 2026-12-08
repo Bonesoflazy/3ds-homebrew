@@ -33,6 +33,7 @@ typedef struct {
 
 static ChartSave s_chart;
 static char      s_first[NAME_LEN] = "garden";
+static bool      s_always_first;     // game.txt night_start = first_dream: every night starts there
 static float     s_day_seconds = 8 * 60.0f;
 static char      s_wake[MAX_WAKE][WAKE_LEN];
 static bool      s_wake_fall[MAX_WAKE];
@@ -53,6 +54,7 @@ static void game_setting(const char* key, char* val)
 	float f;
 	if (!strcmp(key, "first_dream") && *val && strlen(val) < NAME_LEN) snprintf(s_first, sizeof(s_first), "%s", val);
 	else if (!strcmp(key, "day_minutes") && text_float(val, &f) && f > 0.05f) s_day_seconds = f * 60.0f;
+	else if (!strcmp(key, "night_start")) s_always_first = !strcmp(val, "first_dream");
 }
 
 static void load_game_txt(void) { text_settings("romfs:/game.txt", game_setting); }
@@ -184,7 +186,7 @@ MoodPoint day_live_point(void)
 
 const char* day_start_dream(bool opening)
 {
-	if (opening || s_chart.days_total == 0 || s_numDreams == 0) return s_first;
+	if (opening || s_always_first || s_chart.days_total == 0 || s_numDreams == 0) return s_first;
 
 	// Aim near the average of the last few days, plus some randomness, then pick a dream with chances that fall off
 	// with distance from that aim (so a far-off dream can still come up now and then).

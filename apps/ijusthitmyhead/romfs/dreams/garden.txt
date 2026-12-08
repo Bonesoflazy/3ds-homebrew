@@ -45,7 +45,11 @@
 #              A wall texture is one tile wide and (its height / its width) tiles
 #              tall, stacked up from the bottom: the 16x32 door covers two tiles of wall.
 #              Any size works; the textures here are 16x16.
-#     ceiling H TEXTURE   a roof over this tile at height H, with that texture underneath
+#     ceiling H TEXTURE   a roof over this tile at height H, with that texture underneath:
+#              a flat sheet seen from below (like the pavilion's), for tiles you walk
+#              under, so it must be at least 0.5 above the tile's own height. Put it
+#              on the floor tiles inside, not on the walls; neighbours with the same
+#              H join into one roof. You can't stand on it, and it has no thickness.
 #     object PICTURE      a picture standing in the middle of the tile, always turned
 #              to face you (a PNG from gfx/objects/). 32 pixels = one tile.
 #     size S   makes the object S times its natural size (0.5 = half)
@@ -99,6 +103,17 @@
 #   They float a tile above the floor, or just above the object, and fade with the fog.
 #   On the tile's line, caption_range D shows its caption only within D tiles (it fades
 #   in over the last tile); without it, the caption shows as far as the fog allows.
+#
+# CHAT BOXES: longer words in a box at the bottom of the top screen, when you talk to a
+# tile kind (walk up to it, facing it, and press A; A turns the pages, B closes it).
+#   chat <char> page one | page two | page three     (up to 399 letters; one per tile kind)
+#   Each | starts a new page; a page too long for the box goes on over more pages by itself.
+#   On the tile's line:
+#     chat_name NAME   a name on the box's tab (use _ for spaces: chat_name The_Stranger)
+#     chat_range D     how close you must be to talk (tiles; default 1.5)
+#     chat_auto        it opens by itself the first time you come that close (each visit)
+#   A tile can have a caption and a chat box both. Colours and speed are in ui.txt.
+#
 #   Textures and pictures are PNG names (without ".png") from gfx/textures/ and
 #   gfx/objects/; a new PNG there is usable after the next build.
 #   A space in the map is nothing at all: a bottomless gap you can't walk into.

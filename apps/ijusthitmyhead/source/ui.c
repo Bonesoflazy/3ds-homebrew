@@ -15,6 +15,10 @@ UiLook ui = {
 	.wave = 1.5f, .drift = 40.0f, .eye = true, .halo_on = true, .glyphs = true, .photo = true,
 	.lid = 0x080808, .drain_col = 0xDCD8E6, .dim_secs = 15.0f, .lid_secs = 10.0f,
 	.shake_secs = 3.0f, .shake = 1.0f, .lids = true, .drain = true, .blur = true, .timer_numbers = false,
+	.chat_box = 0x1A1430, .chat_edge = 0x8A78C0, .chat_text = 0xF4EEFF, .chat_name = 0xFFE9A0,
+	.chat_prompt = "talk", .chat_speed = 40.0f,
+	.loading = true, .load_frames = 2, .load_secs = 0.5f, .load_hold = 1.0f, .load_wobble = 7.0f,
+	.load_wobble_secs = 2.0f, .load_scale = 2.0f, .load_back_sky = true, .load_back = 0x000000,
 };
 
 static const char* const LABEL_KEYS[4] = { "label_calm", "label_uneasy", "label_bright", "label_dark" };
@@ -38,6 +42,8 @@ static void setting(const char* key, char* val)
 		{ "text", &ui.text }, { "dim", &ui.dim }, { "heart", &ui.heart }, { "trace", &ui.trace }, { "halo_colour", &ui.halo },
 		{ "eye_iris", &ui.iris }, { "photo_paper", &ui.paper },
 		{ "lid_colour", &ui.lid }, { "drain_colour", &ui.drain_col },
+		{ "chat_box", &ui.chat_box }, { "chat_edge", &ui.chat_edge }, { "chat_text", &ui.chat_text },
+		{ "chat_name", &ui.chat_name },
 	};
 	for (size_t i = 0; i < sizeof(cols) / sizeof(cols[0]); i++)
 		if (!strcmp(key, cols[i].name)) { text_hex(val, cols[i].v); return; }
@@ -70,6 +76,19 @@ static void setting(const char* key, char* val)
 	else if (!strcmp(key, "lid_seconds")   && text_float(val, &f)) ui.lid_secs   = f < 0 ? 0 : f > 120 ? 120 : f;
 	else if (!strcmp(key, "shake_seconds") && text_float(val, &f)) ui.shake_secs = f < 0 ? 0 : f > 10 ? 10 : f;
 	else if (!strcmp(key, "shake")         && text_float(val, &f)) ui.shake      = f < 0 ? 0 : f > 2 ? 2 : f;
+	else if (!strcmp(key, "chat_prompt")) copy_word(ui.chat_prompt, sizeof(ui.chat_prompt), val);
+	else if (!strcmp(key, "chat_speed")     && text_float(val, &f)) ui.chat_speed = f < 0 ? 0 : f;
+	else if (!strcmp(key, "loading")) ui.loading = on_off(val);
+	else if (!strcmp(key, "loading_frames") && text_float(val, &f)) ui.load_frames = f < 1 ? 1 : f > 16 ? 16 : (int)f;
+	else if (!strcmp(key, "loading_seconds") && text_float(val, &f)) ui.load_secs = f < 0.05f ? 0.05f : f;
+	else if (!strcmp(key, "loading_hold")   && text_float(val, &f)) ui.load_hold = f < 0 ? 0 : f > 10 ? 10 : f;
+	else if (!strcmp(key, "loading_wobble") && text_float(val, &f)) ui.load_wobble = f < 0 ? 0 : f > 45 ? 45 : f;
+	else if (!strcmp(key, "loading_wobble_seconds") && text_float(val, &f)) ui.load_wobble_secs = f < 0.2f ? 0.2f : f;
+	else if (!strcmp(key, "loading_scale")  && text_float(val, &f)) ui.load_scale = f < 0.25f ? 0.25f : f > 8 ? 8 : f;
+	else if (!strcmp(key, "loading_back")) {
+		ui.load_back_sky = !strcmp(val, "sky");
+		if (!ui.load_back_sky && !text_hex(val, &ui.load_back)) ui.load_back_sky = true;
+	}
 }
 
 void ui_init(void)
@@ -147,6 +166,11 @@ static void outline_point(float x, float y, float w, float h, float r, float s, 
 
 void ui_panel(float x, float y, float w, float h, float t, float seed)
 {
+	ui_panel_col(x, y, w, h, t, seed, ui_col(ui.panel, 1), ui_col(ui.edge, 0.9f));
+}
+
+void ui_panel_col(float x, float y, float w, float h, float t, float seed, u32 fill, u32 edge)
+{
 	const float r = 9.0f;
 	float len = 2 * (w - 2 * r) + 2 * (h - 2 * r) + 2 * (float)M_PI * r;
 	float px[PANEL_PTS], py[PANEL_PTS];
@@ -157,7 +181,6 @@ void ui_panel(float x, float y, float w, float h, float t, float seed)
 		px[i] += nx * d;
 		py[i] += ny * d;
 	}
-	u32 fill = ui_col(ui.panel, 1), edge = ui_col(ui.edge, 0.9f);
 	float cx = x + w / 2, cy = y + h / 2;
 	for (int i = 0; i < PANEL_PTS; i++) {
 		int j = (i + 1) % PANEL_PTS;

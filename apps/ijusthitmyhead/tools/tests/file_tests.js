@@ -203,6 +203,33 @@
 			const orphan = parseDream('x', 'tile a top grass\ncaption z hello\ncaption a hi\ncaption a again\nmap:\na\nend\n', pics);
 			ok('caption problems warned', orphan.warnings.some(x => x.msg.includes("no tile 'z'")) && orphan.warnings.some(x => x.msg.includes('two captions')), JSON.stringify(orphan.warnings));
 		}
+		{   // d6. chat boxes: read, written after their tile, the tile words, edited, deleted with the kind, problems
+			const src = 'tile a top grass spawn\ntile S top boards object stranger chat_name Tall_Man chat_range 2 chat_auto   # him\n' +
+				'chat S Hello there. | Second page.   # the words\nmap:\naS\nend\n';
+			const d = parseDream('x', src, pics);
+			const S_ = d.tiles.find(t => t.ch === 'S');
+			ok('chat read with its tile words', S_.chat === 'Hello there. | Second page.' && S_.chat_name === 'Tall_Man' && S_.chat_range === 2 &&
+				S_.chat_auto && S_.chatComment === '# the words' && d.warnings.length === 0, JSON.stringify([S_, d.warnings]));
+			ok('chat round-trips untouched', serializeDream(d) === src);
+			S_.chat = 'Changed.'; S_.chatDirty = true;
+			ok('chat edited in place, comment kept', serializeDream(d).includes('\nchat S Changed.   # the words\n'), serializeDream(d));
+			S_.chat_range = 0; S_.chat_auto = false; S_.chat_name = 'Someone'; S_.dirty = true;
+			ok('chat tile words written', /tile S .*chat_name Someone +# him/.test(serializeDream(d)) && !/chat_range|chat_auto/.test(serializeDream(d)), serializeDream(d));
+			const g = parseDream('garden', ORIG.garden, pics);
+			const T = g.tiles.find(t => t.ch === 'T');
+			T.caption = 'up'; T.capDirty = true; T.chat = 'One | Two'; T.chatDirty = true;
+			const s = serializeDream(g);
+			ok('new chat right after its tile (and caption)', /\ntile T [^\n]*\ncaption T up\nchat T One \| Two\n/.test(s), s.split('\n').filter(l => /^(tile T|caption T|chat T)/.test(l)).join(' / '));
+			const p = parseDream('garden', s, pics);
+			ok('and read back', p.tiles.find(t => t.ch === 'T').chat === 'One | Two' && p.warnings.length === 0, JSON.stringify(p.warnings));
+			const d2 = parseDream('x', src, pics), s2 = d2.tiles.find(t => t.ch === 'S');
+			d2.deletedLines.push(s2.line, s2.chatLine);
+			d2.tiles.splice(d2.tiles.indexOf(s2), 1);
+			ok('deleting the kind deletes its chat', !/^chat S/m.test(serializeDream(d2)));
+			const bad = parseDream('x', 'tile a top grass spawn chat_range -1 chat_name\nchat z hello\nchat a hi\nchat a again\nchat b\nmap:\na\nend\n', pics);
+			ok('chat problems warned', ["no tile 'z'", 'two chat lines', 'chat needs words', 'chat_range must be', 'chat_name needs'].every(k => bad.warnings.some(x => x.msg.includes(k))),
+				JSON.stringify(bad.warnings));
+		}
 		{   // e. a new tile kind
 			const d = parseDream('pier', ORIG.pier, pics);
 			d.tiles.push(Object.assign({}, d.tiles[0], { ch: 'q', line: -1, links: ['any'], object: 'flower', ghost: true, dirty: true }));
@@ -275,7 +302,9 @@
 			const r = diff(before, F['romfs/game.txt']);
 			ok('rename first dream updates game.txt only on that line', r.added.length === 1 && /^first_dream = garden_b +# the dream/.test(r.added[0]), JSON.stringify(r));
 			const p = parseDream('pier_two', F['romfs/dreams/pier_two.txt'], pics);
-			ok('pier_two now links to garden_b', p.tiles.find(t => t.ch === 'S').links.join() === 'garden_b,hallway');
+			const was = parseDream('pier', ORIG.pier, pics).tiles.find(t => t.ch === 'S').links;   // the user's pier may change
+			ok('pier_two now links to garden_b', p.tiles.find(t => t.ch === 'S').links.join() === was.map(l => l === 'garden' ? 'garden_b' : l).join(),
+				p.tiles.find(t => t.ch === 'S').links.join());
 		}
 	} catch (e) {
 		out.push('ERROR ' + e.stack);

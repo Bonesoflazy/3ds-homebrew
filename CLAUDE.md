@@ -21,6 +21,7 @@ Goals:
 | **makerom** | Packs ELF + SMDH + banner (+ RomFS) into `.cia` | https://github.com/3DSGuy/Project_CTR/releases (still maintained) |
 | **bannertool** | Makes the HOME Menu banner (`.bnr`) and icon (`.smdh`) | The original Steveice10 repo is **gone** (account deleted in 2023). Use a fork, for example https://github.com/Epicpkmn11/bannertool. Older prebuilt binaries are archived at https://github.com/RedTopper/buildtools |
 | Azahar | 3DS emulator (successor to Citra/Lime3DS), runs `.3dsx` and `.cia` | https://github.com/azahar-emu/azahar/releases |
+| **pycgfx** (+ Python 3.12) | Converts glTF to CGFX, for moving 3D HOME Menu banners (`tools/banner3d.py`) | https://github.com/skyfloogle/pycgfx, pinned to commit 6c2e0cd5 with CBC for YANBF's `patches/pycgfx.patch` (https://github.com/daaaaavia/CBC-for-YANBF), the combination that project tested on a real New 3DS XL |
 
 Machine status (installed 2026-12-04, full pipeline verified by building a test `.3dsx` and `.cia`):
 - devkitPro at `C:\devkitPro` (its own MSYS2 at `C:\devkitPro\msys2`). `3ds-dev` includes devkitARM r68 (gcc 16.1), libctru 2.7.1,
@@ -28,7 +29,12 @@ Machine status (installed 2026-12-04, full pipeline verified by building a test 
 - `makerom` v0.19.0 and `bannertool` v1.2.2 are in `C:\devkitPro\tools\bin` (on the devkitPro shell's PATH). Copies are in `tools/bin/`.
 - `DEVKITPRO=/opt/devkitpro` is an MSYS path, so **always build inside devkitPro's bash** (see below). There is an unrelated MSYS2 at
   `C:\msys64`. Don't use it for 3DS builds.
-- Python isn't installed (only the Microsoft Store stub). Use PowerShell (System.Drawing) to generate placeholder PNG/WAV assets.
+- **Python 3.12.10** (winget `Python.Python.3.12`, user install, 2026-12-07) is at
+  `C:\Users\Jackson\AppData\Local\Programs\Python\Python312\python.exe`. It is **not on any PATH** (`python` in Git
+  Bash is still the Microsoft Store stub), so call it by that full path. It runs `tools/send_cia.py` (`make send`) and the moving banners: pycgfx
+  is in `tools/bin/pycgfx/` (patched as in the table) and its libraries (gltflib, pillow) are in `tools/bin/pylibs/`
+  (`pip install --target`), because the devkitPro shell doesn't see Python's per-user packages. All of `tools/bin/`
+  is gitignored: on a new machine, download them again as above. PowerShell (System.Drawing) still makes placeholder art.
 - **Azahar 2127.1** (portable, the official `azahar-windows-msvc` zip from GitHub releases, installed 2026-12-06) is at
   `%LOCALAPPDATA%\Programs\Azahar\azahar.exe`. Claude drives it with `tools/emu.ps1` (see Testing below).
 
@@ -43,7 +49,7 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
 `built ... <name>.3dsx` / `built ... <name>.cia`. Keep builds warning-free.
 
 ### Gotchas learned on this machine
-- **Scripted edits:** Git Bash has `perl` (Python does not exist). For multi-spot edits, write the perl script to a file in the scratchpad
+- **Scripted edits:** Git Bash has `perl` (Python is only at its full path, see above). For multi-spot edits, write the perl script to a file in the scratchpad
   and replace by exact `index()` matches that must occur once. **Never** put `$1` in a double-quoted string passed as a sub argument:
   Perl fills it in before the match, so the matched text is silently deleted (this once dropped 12 lines from a source file).
   Escaping is unreliable too: a `\\n` meant for a C string reached perl as `\n`, even inside a quoted `<<'EOF'` heredoc.
@@ -56,15 +62,55 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   (slurp mode) `chomp` removes nothing.
 - **Temporarily changing a romfs file for an emulator test:** restore it with something that updates its date
   (`cp`, or `touch` it afterwards). PowerShell's `Copy-Item` keeps the old date, so make won't rebuild the `.3dsx`, and
-  it silently keeps the test version (the `.cia` always repacks).
+  it silently keeps the test version (the `.cia` too, now that it's only repacked when a file in it is newer).
 - **Invisible characters in written files:** a JS escape for U+FEFF (backslash, `u`, `FEFF`) in content passed to the Write or
   Edit tool lands in the file as the literal (invisible) BOM character. In JS write `String.fromCharCode(0xFEFF)` instead, and check new files with
   `LC_ALL=C grep -n '[^ -~	]' file` for stray non-ASCII.
 - **PowerShell 5.1** misreads `.ps1` files that contain non-ASCII characters (→, –, ×) unless saved as UTF-8 *with* BOM. Keep generated
   scripts ASCII, or use the Edit tool for CLAUDE.md changes. Give PowerShell functions `[int]` parameters for numbers: an
   untyped `-3` argument arrives as the string "-3", so `$x + $i` concatenates instead of adding.
+  A backslash inside C# code embedded in a `.ps1` written through a Bash heredoc can lose its escaping
+  (`"WinSta0\claude_emu"` became an invalid `\c` escape); build such strings with `(char)92` instead.
 - **citro2d:** `C2D_Color32()` is not a constant expression, so static colour tables need a macro that packs
   the bytes yourself (e.g. `#define RGBA_CONST(r,g,b,a) ((u32)(r) | ((u32)(g) << 8) | ((u32)(b) << 16) | ((u32)(a) << 24))`). Tint sprites with `C2D_PlainImageTint`.
+- **Moving HOME Menu banners (CGFX "extended banners"):** `tools/banner3d.py SETTINGS OUT.cgfx [--preview GIF]`
+  builds one from a settings file (a background picture filling the top screen plus a sprite sliding across it, alone or as an endless row, as
+  I Just Hit My Head's `meta/banner3d.txt`); then `bannertool makebanner -ci OUT.cgfx -a wav` and `makesmdh -f
+  visible,allow3d,recordusage,extendedbanner` (CBC's flags). What's known: the CGFX must be under 512 KB and its
+  model named COMMON; textures at most 256 a side; pycgfx marks RGBA8 textures "broken on the HOME Menu"; animating
+  whole mesh nodes (translate/rotate/scale) is the kind reported to work on hardware (a GBAtemp guide: a banner that
+  ran in Azahar froze the real HOME Menu until it used rigid node animation); BLEND (half-transparent) materials
+  crashed the HOME Menu with stock pycgfx (CBC's "fix 3"), so banner3d uses MASK cut-outs. **The HOME Menu spins every pycgfx banner** about the
+  vertical axis like a 3D title (seen on the real 3DS 2026-12-07 whatever the nodes were named; pycgfx's own
+  HOME Menu recordings turn too; bannertool's flat banners don't). Dropping a `COMMON` node didn't stop it, nor did
+  putting everything under a Y-axis billboard node (a billboard turns only its own bone, not its children).
+  GabeSud0/pokeplatinum-3ds (`tools/banner3d/README.md`, ~30 hardware tests) found it turns **once per 10 s**
+  (faster when you blow into the mic) and copes like Pokémon Y: flat cards get their *own* bone as a
+  `BillboardMode.Screen` billboard at the origin, and what must stay put sits under an empty `autorotate` bone at
+  the origin turning -360° per 10 s; banner3d does that, and it **stopped the spin on the user's old 3DS**
+  (2026-12-07). **The HOME Menu shows a 3D banner only inside an oval** and cuts the rest off hard: measured on
+  that 3DS with a ruler picture, centre (200, 130), 190 px to each side, 100 up and down (banner3d's `WINDOW`;
+  its `frame` settings draw a border just inside it). It also **remembers a title's banner** (a new one shows
+  after the title is deleted and installed again; CIA Receiver does that). Banner camera: (0, 1, 44.786) looking down -Z, 30° tall,
+  5:3, so Z = 0 shows X -20..20, Y -11..13 (10 screen pixels a unit). Azahar can't show the HOME Menu without
+  system files from a real console, so **a banner can only be checked on hardware**; banner3d's preview GIF is the
+  check before that. GBAtemp refuses automated page reads; the tools' GitHub pages have the details.
+- **Button pictures in text:** the system font that citro2d's `C2D_TextParse` uses has the 3DS buttons as private-use
+  characters: U+E000 A, U+E001 B, U+E002 X, U+E003 Y (in C: `"\xEE\x80\x80"` is A). I Just Hit My Head's chat prompt
+  shows one (checked in Azahar).
+- **Writing a texture from the CPU** (Crappy Crafty's map.c; reading one: render.c's `render_texture_average`): linear
+  memory from `C3D_TexInit`, 8 × 8 tiles in rows, Morton order inside a tile (bits x0 y0 x1 y1 x2 y2), and **memory
+  row 0 is the picture's top (v = 1)**. `tex_tiled_index()` in crappycrafty's game.h does it. RGBA8 texels read as
+  u32 0xRRGGBBAA. `GSPGPU_FlushDataCache` after writing; write after `C3D_FrameBegin` so the GPU isn't reading it.
+- **Your own `Tex3DS_SubTexture`: keep top > bottom.** top < bottom is Tex3DS's mark for a picture stored rotated,
+  and citro2d then draws it turned 90° (a map came out mirrored with dark strips). With `GPU_REPEAT` the
+  coordinates may run past 0 or 1 to scroll a wrapping texture.
+- **citro2d depth:** it depth-tests with GEQUAL, so something drawn at a higher depth hides text drawn later at a
+  lower one. Draw a screen's shapes and text at one depth in painter's order.
+- **Touch buttons:** act when the stylus lifts (KEY_TOUCH was held last frame and isn't now), using the last position
+  read while it was held. Crappy Crafty's windows read `hidTouchRead` on the KEY_TOUCH *down* frame, and no tap through
+  Azahar did anything there, while dragging (which reads every held frame) worked. Acting on release fixed it, and is
+  how a stylus tap should feel anyway.
 - **RomFS text files** edited on Windows may start with a UTF-8 BOM and use CRLF line endings; parsers must skip both.
 - **SD card writes are slow** (a ~34 KB save took about a second on hardware) and freeze the game if done on the main thread.
   Write on a background thread (`threadCreate` at the main thread's priority + 1, core -2) from a copy of the data. Wait for it
@@ -126,6 +172,11 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   a tenth the size of a WAV (ijusthitmyhead's sounds went from 9.4 MB to 0.6 MB). `3ds-opusfile` also exists, but a
   browser can't write Ogg Vorbis or Opus files either, so the user exports Ogg from Audacity. **ffmpeg** (winget
   `Gyan.FFmpeg`, on the PATH, with libvorbis) encodes Ogg here: `ffmpeg -i in.wav -ac 1 -c:a libvorbis -q:a 2 out.ogg`.
+  **MP3:** devkitPro's `3ds-mpg123` is installed too (2026-12-07, `pacman -S 3ds-mpg123`; link `-lmpg123`). Crappy
+  Crafty plays user-supplied MP3s with it, following ctrmus (a hardware-tested 3DS music player): `mpg123_init` once,
+  then per file `mpg123_new`, `mpg123_open`, `mpg123_getformat`, `mpg123_format_none` and
+  `mpg123_format(rate, channels, MPG123_ENC_SIGNED_16)`, then `mpg123_read`. ffmpeg here also has libmp3lame
+  for making test MP3s.
 - **Muting Azahar for tests:** in `qt-config.ini`'s `[Audio]` section, `volume=0` is ignored while `volume\default=true`, and
   Azahar rewrites the file when it closes. Edit it only while Azahar is closed, and **grep both lines before launching**:
   through Claude's Bash tool a `\\` in a sed or perl pattern reaches the program as one `\`, so
@@ -139,6 +190,9 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   Keep test clips tiny (50 ms), decode once per page, and read what you can from file headers instead of decoding.
   Even one 50 ms decode loses the race now and then (about one run in three), so a test runner should rerun a page
   that printed nothing (ijusthitmyhead's `run_tests.sh` tries 3 times).
+- **picasso** (the shader assembler) accepts a negated uniform (`-name.x`) only as the *first* source of an
+  instruction: `add r4.x, inlt.x, -lightParam.x` fails with "invalid source2 register", so write
+  `add r4.x, -lightParam.x, inlt.x`.
 - `C3D_FVec` stores its components as w, z, y, x in memory. Keep that in mind when reading citro3d disassembly.
   `Mtx_RotateY(m, a, true)` is the standard right-handed rotation (a view yaw of `a` turns the camera right).
 
@@ -192,13 +246,17 @@ Gitignore: `build/`, `*.elf`, `*.3dsx`, `*.cia`, `*.smdh`, `*.bnr`, `*.map`, `to
    RomFS is pulled in through the RSF (`RomFs: RootPath: romfs`), not through a command-line flag.
 
 Add steps 2 and 3 to each app's Makefile as a `cia:` target that depends on the `.elf`, so `make cia` does everything.
+Since 2026-12-07 every app's `cia:` runs `all`, then a **fresh** `make -q $(OUTPUT).cia` (only after `all` has run does
+the `.elf` carry its new date) and packs only if needed; the real rule is `$(OUTPUT).cia: $(OUTPUT).elf $(RSF) $(ICON)
+$(BANNER_IMAGE) $(BANNER_AUDIO) $(ROMFS_DEPS) Makefile` (plus anything else the banner is made from), and it prints
+"<name>.cia is up to date" otherwise. A new app copies that. `make send` (see Testing) builds the same way, then sends.
 
 **Pitfall:** devkitPro's template Makefile only rebuilds a `.t3x` when its `.t3s` changes, not when the PNG changes. Without a fix, edited
 art silently ships stale. Every app's Makefile needs this line after the tex3ds rule:
 `$(ROMFS_T3XFILES): $(wildcard $(GRAPHICS)/*.png)`
 
 **Pitfall 2:** the `.3dsx` embeds the RomFS, but the template rebuilds it only when the `.elf` or `.smdh` changes, so an edited text
-file in `romfs/` silently ships stale in the `.3dsx` (`make cia` always repacks, so the `.cia` is fine). Fix (both apps have it;
+file in `romfs/` silently ships stale in the `.3dsx` (the `.cia` rule lists `$(ROMFS_DEPS)` too). Fix (every app has it;
 every new app's Makefile needs it): after `export _3DSXDEPS ...` add
 `export ROMFS_DEPS := $(if $(ROMFS),$(shell find $(CURDIR)/$(ROMFS) -type f 2>/dev/null))` and append `$(ROMFS_DEPS)` to the
 `$(OUTPUT).3dsx : $(OUTPUT).elf $(_3DSXDEPS)` rule.
@@ -219,6 +277,8 @@ out. Change only:
 | _(reserved: toolchain test, never installed)_ | 0xFF3FF | CTR-H-TEST |
 | meadowvale | 0xF9D41 | CTR-H-MDWV |
 | ijusthitmyhead | 0xFA6E2 | CTR-H-IJHH |
+| crappycrafty | 0xFB5D3 | CTR-H-CRCF |
+| receiver (CIA Receiver) | 0xFC7E1 | CTR-H-RCVR |
 
 ## Apps
 
@@ -233,6 +293,13 @@ paths and put the `cd` inside the build command itself rather than relying on an
 |---|---|---|---|
 | meadowvale | `apps/meadowvale/` | `apps/meadowvale/CLAUDE.md` | farming + reputation game (citro2d) |
 | I Just Hit My Head | `apps/ijusthitmyhead/` | `apps/ijusthitmyhead/CLAUDE.md` | first-person dream wandering (citro3d + citro2d) |
+| Crappy Crafty | `apps/crappycrafty/` | `apps/crappycrafty/CLAUDE.md` | original block-building survival game for the old 3DS (citro3d + citro2d) |
+| CIA Receiver | `apps/receiver/` | `apps/receiver/CLAUDE.md` | dev tool: installs `.cia` files sent from the PC over Wi-Fi (`make send`) |
+
+**Shared code:** `shared/text.c` + `text.h` (BOM/CRLF-safe line reading, comments, numbers, `text_settings()` for
+`key = value` files), used by I Just Hit My Head and Crappy Crafty. An app uses `shared/` by adding `../../shared` to its
+Makefile's `SOURCES` and `INCLUDES`. After moving a source file there, delete the app's stale `build/<name>.d` and
+`.o`, or make fails with "No rule to make target .../source/<name>.c".
 
 ## Git and GitHub
 
@@ -258,11 +325,36 @@ paths and put the `cd` inside the build command itself rather than relying on an
 - **Claude testing in Azahar:** `tools/emu.ps1` (PowerShell 5.1, run with `powershell -ExecutionPolicy Bypass -File tools\emu.ps1 ...`):
   `-Action launch -Rom <full path to .3dsx>` (kills any running Azahar first), `-Action shot -Out <png>` (brings the window to
   the front and screenshots it, then Read the PNG), `-Action hold -Keys Up,Q -Ms 800` (holds keys; names from
-  `System.Windows.Forms.Keys`), `-Action stop`. Wait ~8 s after launch before the first shot. Azahar's default keyboard map:
+  `System.Windows.Forms.Keys`; `-Keys "G,Q"` presses both in the same frame), `-Action tap -X 160 -Y 120` (clicks
+  at a bottom-screen touch position: it finds the bottom screen in a screenshot, so it follows the window's size and
+  layout), `-Action stop`. Wait ~8 s after launch before the first shot. Azahar's default keyboard map:
   Circle Pad = arrow keys, D-pad = T/F/G/H, A = A, B = S, X = Z, Y = X, L = Q, R = W, ZL = 1, START = M, SELECT = N
   (from `%APPDATA%\Azahar\config\qt-config.ini`). The window must stay
   visible on screen while shooting (CopyFromScreen). Azahar runs homebrew fine with the system font and no dumped files.
-- **CIA install:** copy the `.cia` to the SD card and install it with a CIA manager (an FBI fork such as NSA, or GodMode9). It then appears on
+  These actions take over the user's screen, keyboard and mouse, so use them only when the user isn't working.
+- **Quiet testing (preferred; the user works on the same PC):** `-Action quiet -App <sd folder> -Rom <full .3dsx path>
+  -Script <test script> -Out <folder> -TimeoutSec N`. It copies the script to `sdmc:/3ds/<App>/autotest.txt`, starts
+  Azahar on its own **hidden desktop** (`CreateDesktop` + `STARTUPINFO.lpDesktop`, minimized, not activated: Windows
+  only shows the input desktop, so nothing ever appears or takes focus), waits until the game's log ends with "end",
+  kills Azahar and converts the game's BMP screenshots to PNG. It prints the log and "took focus: no". The app does
+  the rest: it plays the script instead of reading HID, writes screenshots from its own framebuffers
+  (`gfxGetFramebuffer`, column-major BGR8), logs, and **never exits after a script** (it idles forever: an app that
+  exits makes Azahar bring its window to the front). Crappy Crafty's `source/input.c` is the model (commands listed
+  at its top); I Just Hit My Head has a smaller copy (no touch screen; it keeps running with nothing pressed after
+  the script). Copy one for another app. Mute Azahar first, as below.
+- **CIA install, the quick way (2026-12-07):** open **CIA Receiver** (`apps/receiver`, installed once by hand) on the 3DS and
+  leave it waiting; then `make send` in any app's folder rebuilds what changed (nothing, if the `.cia` is up to date),
+  finds the 3DS (a UDP broadcast it
+  answers; else the address that worked last time, in `tools/bin/receiver_ip.txt`; `make send IP=x.x.x.x` to give
+  it) and sends it with `tools/send_cia.py` (Python, standard library; run with the full path above). The 3DS
+  installs it and keeps waiting; **the user starts the game from the HOME Menu themselves** (they asked for that:
+  no jumping into the game). `tools/send_cia.bat`: drop `.cia` files on it. Port 5055 (TCP files, UDP discovery).
+  Every app's Makefile has the `send` target; a new app needs it too (copy the `SEND_CIA`/`PYTHON` lines and the
+  rule). Checked in Azahar (its sockets are the PC's, so the sender reaches it at the PC's own address): broadcast
+  discovery, installs of all three games, replacing an installed copy, and refusing a non-CIA file.
+  **Works on the real 3DS** (2026-12-07: ijusthitmyhead.cia, 1.4 MB, found by broadcast at 192.168.86.173,
+  sent and installed in 8.5 s, about 170 KB/s). Claude: run `make send` only when the user says CIA Receiver is open.
+- **CIA install by hand:** copy the `.cia` to the SD card and install it with a CIA manager (an FBI fork such as NSA, or GodMode9). It then appears on
   the HOME Menu. Uninstall it the same way, or from System Settings → Data Management.
 
 ## Conventions for Claude

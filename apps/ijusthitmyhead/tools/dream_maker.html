@@ -10,7 +10,8 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px "Segoe UI", Arial, sans-serif; }
-button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
+button, select, input, textarea { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; }
+textarea { padding: 3px 5px; resize: vertical; }
 button { padding: 3px 9px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--dim); }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -194,7 +195,7 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 			<canvas id="graph"></canvas>
 			<div id="graphHelp">Each box is a dream; an arrow means touching something there takes you to the other dream
 				(the label says what). Dashed arrows go to <i>any other dream</i>, picked at random; dotted gold ones wake you up (the night ends). <b>☾</b> marks where night 1
-				begins; later nights begin in a dream picked by your mood. Drag boxes to arrange them; click one to open it, or
+				begins; later nights begin there too if game.txt says <code>night_start = first_dream</code>, else in a dream picked by your mood. Drag boxes to arrange them; click one to open it, or
 				click an arrow's label to edit that tile.</div>
 		</div>
 	</section>

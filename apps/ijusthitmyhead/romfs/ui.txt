@@ -51,3 +51,27 @@ blur          = on       # the world blurs while the eyelids close (also needs p
 shake_seconds = 3        # the world shakes for this long before the end...
 shake         = 1        # ...this hard at the very end (0 = no shake, up to 2)
 timer_numbers = off      # on = also show the minutes left as numbers, next to the eye
+
+# ---- chat boxes ---------------------------------------------------------------------------------
+# A box at the bottom of the top screen with words that type out, page by page, when you talk to
+# something (walk up to it facing it and press A; A turns the pages, B closes it). Dreams give a tile
+# kind its words with a "chat" line (see the top of dreams/garden.txt). Floating captions still work.
+chat_box    = 1A1430     # the box
+chat_edge   = 8A78C0     # its waving outline
+chat_text   = F4EEFF     # the words
+chat_name   = FFE9A0     # the name on its tab (chat_name in the dream), and the arrow to the next page
+chat_prompt = talk       # shown next to the A button when you can talk to something without a name
+chat_speed  = 40         # letters a second as the words type out (0 = a whole page at once)
+
+# ---- the loading picture between dreams -------------------------------------------------------
+# After a link fades the dream out, gfx/loading.png shows in the middle of the top screen while the
+# next dream is built. It is a sprite sheet: its frames side by side, all the same width. Paint it in
+# any program and rebuild (tools/make_loading.ps1 draws the first one, which you can paint over).
+loading                = on     # off = no picture (and no wait)
+loading_frames         = 2      # how many frames are side by side in the sheet
+loading_seconds        = 0.5    # each frame shows this long, in turn
+loading_hold           = 1      # seconds it stays up (room for slower loading later; at least one frame)
+loading_wobble         = 7      # degrees it rocks to each side (0 = still)
+loading_wobble_seconds = 2      # seconds for one rock there and back
+loading_scale          = 2      # screen pixels per picture pixel (2 matches pixel_size 2 in game.txt)
+loading_back           = sky    # the colour behind it: sky = the next dream's sky, or RRGGBB (like 000000)

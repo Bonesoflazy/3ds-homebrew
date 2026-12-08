@@ -2,12 +2,12 @@
 # (The format is explained at the top of garden.txt. Made with the Dream Maker.)
 
 name   = An uneasy peace...
-sky    = 80AAFF
+sky    = D1E0FF
 fog    = 3.5 8
 light  = FFFFFF
 facing = north
 mood   = 8.5 -4
-sky_top = FFFFFF
+sky_top = 82E0F3
 darkness = 0.8
 lamp_colour = FEB44D
 ambient = hollow_wind 0.3
@@ -24,6 +24,7 @@ tile *  height 0.5  top grass  side stone
 tile :  height 1  top grass  side stone
 tile ;  height 1.5  top grass  side stone
 tile ~  height 0  top grass  object stranger  size 0.5  object_frames stranger,stranger,eye  fps 1.25  link Water   # Doesn't this place remind you of some kind of murder or something?
+caption ~ You're reminded of a murder.
 tile a  height 0  top grass
 
 map:

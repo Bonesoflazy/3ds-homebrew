@@ -1,6 +1,8 @@
 # Game settings. A # starts a comment.
 
 first_dream = garden     # the dream you start in on day 1 (a file name in dreams/, without .txt)
+night_start = first_dream  # where each later night starts: first_dream = always there (on its start tiles),
+                           # mood = a dream picked by your last few days' moods
 day_minutes = 4          # how long a night of dreaming lasts before it fades out (can be a fraction, like 0.5)
 
 # The heart monitor (bottom screen, left), in beats per minute. The heart drifts toward heart_rest, plus the dream's
@@ -34,3 +36,8 @@ volume_music   = 1
 volume_ambient = 1
 volume_steps   = 0.8
 volume_heart   = 1      # the heart monitor's quiet beep and the hum when it draws a flower or an eye
+# Each heart monitor sound on its own (then times volume_heart). The eye's hum is a low chord, and the 3DS speakers
+# barely play low notes, so it needs to be set much higher than the flower's to sound as loud.
+volume_beep       = 0.12   # the beep at each heartbeat
+volume_hum_flower = 0.3    # the light hum while it draws a flower
+volume_hum_eye    = 0.65   # the deep hum while it draws an eye

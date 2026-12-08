@@ -1,0 +1,30 @@
+# The HOME Menu banner: a moving 3D scene instead of the still picture meta/banner.png.
+# `make cia` turns this into build/banner.cgfx with the workspace's tools/banner3d.py (it needs Python and
+# tools/bin/pycgfx; without them, or without this file, the banner is the still banner.png). It also writes
+# meta/banner_preview.gif, a picture of how it moves (for looking at only).
+# Lines starting with # are comments. Paths are from the app's folder.
+
+back   = meta/banner_back.png       # behind everything, filling the top screen (the pier, from the game)
+back_pixel = 2                      # screen pixels per picture pixel: 200 x 120 at 2 fills the 400 x 240 screen
+sprite = gfx/objects/stranger.png   # the picture that slides across (the stranger, as in the dreams; repaint him
+                                    # there and the next `make cia` uses the new one)
+sprite_pixel = 2                    # its size: screen pixels per picture pixel
+feet   = 196                        # the screen row its bottom edge stands on (0 = top, 240 = bottom)
+spacing = touching                  # a row of them, scrolling past for ever:
+                                    #   touching = right next to each other (by the picture's painted width)
+                                    #   a number = screen pixels from one's middle to the next (bigger = gaps)
+                                    #   none     = just one crossing the screen, then again
+speed  = 40                         # screen pixels a second
+direction = left                    # left = moving to the left, right = the other way
+pop    = 4                          # with the 3D slider up, how far it stands in front of the background (0 = flat)
+
+# Texture formats (colour depth). RGB565 / RGBA5551 have more colour; RGBA4 is pycgfx's own choice, the one
+# tested most on real hardware: switch both to RGBA4 if the banner ever misbehaves on a 3DS.
+back_format = RGB565
+sprite_format = RGBA5551
+
+# The HOME Menu shows a moving banner only inside an oval (it cuts the edges of the screen off hard), so a frame
+# sits just inside that oval, a little in front of the strangers: they walk in and out from behind it.
+frame  = 2B1E45                     # the frame's colour (RRGGBB), or none for no frame
+frame_rim = B8A6E8                  # a thin line along its inside edge (leave it out for none)
+frame_width = 10                    # how much of the frame shows inside the oval, in screen pixels

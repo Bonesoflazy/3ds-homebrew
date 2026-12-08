@@ -9,3 +9,6 @@ build/
 tools/bin/
 
 **/romfs/gfx/
+
+# remade by every make cia (tools/banner3d.py --preview)
+**/meta/banner_preview.gif

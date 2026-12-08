@@ -11,6 +11,7 @@
 
 const LIM = { W: 64, H: 64, TILES: 64, LINKS: 8, OBJECTS: 256, SPAWNS: 32, DREAMS: 64, FILE: 23, NAME: 47, MOOD: 10,
               FRAMES: 8, CAPTIONS: 16, CAPTION: 47, CAPTION_SPOTS: 32, FX_CELLS: 128,
+              CHATS: 16, CHAT: 399, CHAT_NAME: 23, CHAT_SPOTS: 32,   // game.h MAX_CHATS, CHAT_LEN - 1, ...
               SOUND: 31, STEPS: 95 };   // game.h SOUND_NAME_LEN - 1, STEPS_LEN - 1
 // Link names that are not dreams (main.c pick_link): "any" picks another dream, "wake" ends the night. Also reserved
 // as file names. Values are how the editor shows them.
@@ -67,6 +68,8 @@ function freshTile(ch) {
 	         wall_bob: 0, wall_hover: 0, wall_pulse: 0, wall_shy: 0, wall_fade: null,   // wall_fade: [how much, seconds]
 	         glow: 0, steps: '',   // steps: its own footsteps ("a,b" or "none"; '' = by the floor's picture)
 	         caption: null, capLine: -1, capComment: '', capDirty: false,
+	         chat: null, chatLine: -1, chatComment: '', chatDirty: false,   // chat: the pages, '|' between them
+	         chat_range: 0, chat_auto: false, chat_name: '',               // chat_name as written (_ for spaces)
 	         comment: '', extra: [], line: -1, dirty: false };
 }
 
@@ -82,7 +85,7 @@ function parseDream(file, text, pics) {
 	else if (text === '') d.lines = [];
 
 	const warn = (i, msg, extra) => d.warnings.push(Object.assign({ line: i + 1, msg }, extra));
-	const rows = [], rowLine = [], caps = [];
+	const rows = [], rowLine = [], caps = [], chats = [];
 	d.orphanCaptions = [];
 	let inMap = false;
 	d.lines.forEach((raw, i) => {
@@ -96,6 +99,7 @@ function parseDream(file, text, pics) {
 		if (!t || t[0] === '#') return;
 		if (/^tile[ \t]/.test(t)) { parseTile(d, i, t.slice(5), warn, pics); return; }
 		if (/^caption[ \t]/.test(t)) { parseCaption(d, i, t.slice(8), warn, caps); return; }
+		if (/^chat[ \t]/.test(t)) { parseChat(d, i, t.slice(5), warn, chats); return; }
 		const body = stripComment(t).body;
 		if (body === 'map:' || body === 'map') { inMap = true; d.hasMap = true; if (d.mapLine < 0) d.mapLine = i; return; }
 		const eq = body.indexOf('=');
@@ -107,6 +111,11 @@ function parseDream(file, text, pics) {
 		const t = d.tiles.find(x => x.ch === c.ch);
 		if (t) Object.assign(t, { caption: c.text, capLine: c.line, capComment: c.comment });
 		else { d.orphanCaptions.push(c); warn(-1, `caption for '${c.ch}', but there's no tile '${c.ch}'`); }
+	}
+	for (const c of chats) {   // chat lines too (dream.c place_chats)
+		const t = d.tiles.find(x => x.ch === c.ch);
+		if (t) Object.assign(t, { chat: c.text, chatLine: c.line, chatComment: c.comment });
+		else warn(-1, `chat for '${c.ch}', but there's no tile '${c.ch}'`);
 	}
 
 	// The grid (tabs are gaps too).
@@ -212,6 +221,20 @@ function parseCaption(d, i, rest, warn, caps) {
 	caps.push({ ch, text: words, line: i, comment: ci < 0 ? '' : after.slice(ci) });
 }
 
+// chat <char> page one | page two   (copies dream.c's parse_chat)
+function parseChat(d, i, rest, warn, chats) {
+	rest = skipWs(rest);
+	if (!rest || rest[0] === ' ') { warn(i, 'chat needs a tile character and words'); return; }
+	const ch = rest[0];
+	const after = rest.slice(1), ci = commentIndex(after);
+	const words = trimEnd(skipWs(ci < 0 ? after : after.slice(0, ci)));
+	if (!words) { warn(i, 'chat needs words after the tile character'); return; }
+	if (chats.some(c => c.ch === ch)) { warn(i, `tile '${ch}' has two chat lines (put | between pages)`); return; }
+	if (chats.length >= LIM.CHATS) { warn(i, `more than ${LIM.CHATS} chat lines`); return; }
+	if (words.length > LIM.CHAT) warn(i, `chat longer than ${LIM.CHAT} letters; cut short`);
+	chats.push({ ch, text: words, line: i, comment: ci < 0 ? '' : after.slice(ci) });
+}
+
 // tile <char> [height H] [top TEX] [side TEX] [ceiling H TEX] [object PIC] [size S] [ghost] [link a,b] [spawn] [start]
 //      [frames a,b] [fps N] [scroll X Y] [object_frames a,b] [bob A] [hover H] [pulse A] [shy D]
 //      [wall_bob A] [wall_hover H] [wall_pulse A] [wall_shy D] [wall_fade A S] [glow N]
@@ -232,7 +255,7 @@ function parseTile(d, i, rest, warn, pics) {
 	const checkPic = v => { if (pics && !pics.has(v)) w(`no picture "${v}"`); };
 	for (let k = 0; k < toks.length; k++) {
 		const tok = toks[k];
-		if (['height', 'size', 'fps', 'bob', 'hover', 'pulse', 'shy', 'caption_range', 'wall_bob', 'wall_hover', 'wall_pulse', 'wall_shy'].includes(tok)) {
+		if (['height', 'size', 'fps', 'bob', 'hover', 'pulse', 'shy', 'caption_range', 'chat_range', 'wall_bob', 'wall_hover', 'wall_pulse', 'wall_shy'].includes(tok)) {
 			const f = cFloat(toks[++k]);
 			if (f === null) w(`${tok} needs a number`); else t[tok] = f;
 		} else if (tok === 'glow') {
@@ -281,6 +304,13 @@ function parseTile(d, i, rest, warn, pics) {
 			}
 		} else if (tok === 'ghost') {
 			t.ghost = true;
+		} else if (tok === 'chat_auto') {
+			t.chat_auto = true;
+		} else if (tok === 'chat_name') {
+			const v = toks[++k];
+			if (v === undefined) { w('chat_name needs a name (use _ for spaces, like Tall_Man)'); break; }
+			if (v.length > LIM.CHAT_NAME) w(`chat_name longer than ${LIM.CHAT_NAME} letters; cut short`);
+			t.chat_name = v;
 		} else if (tok === 'spawn') {
 			t.spawn = true;
 		} else if (tok === 'start') {
@@ -295,12 +325,14 @@ function parseTile(d, i, rest, warn, pics) {
 		else w(`tile '${ch}' has no top texture`);
 	}
 	if (t.side === t.top) t.side = null;
-	if (t.ceiling && t.ceiling.h < t.height + 0.5) w(`tile '${ch}' ceiling is below its floor`);
+	if (t.ceiling && t.ceiling.h < t.height + 0.5)
+		w(`tile '${ch}' ceiling ${t.ceiling.h} is too low: a ceiling goes at least 0.5 above the tile's own height (${t.height})`);
 	if (t.size <= 0) { w('size must be above 0'); t.size = 1; }
 	if (t.fps <= 0) { w('fps must be above 0'); t.fps = 4; }
 	if (t.pulse < 0 || t.pulse > 1) { w('pulse must be 0 to 1'); t.pulse = 0; }
 	if (t.shy < 0) { w('shy must be 0 or more'); t.shy = 0; }
 	if (t.caption_range < 0) { w('caption_range must be 0 or more'); t.caption_range = 0; }
+	if (t.chat_range < 0) { w('chat_range must be 0 or more'); t.chat_range = 0; }
 	if ((t.bob || t.hover || t.pulse || t.shy || t.objFrames.length) && !t.object) w(`tile '${ch}' has bob/hover/pulse/shy/object_frames but no object`);
 	if (t.wall_pulse < 0 || t.wall_pulse > 1) { w('wall_pulse must be 0 to 1'); t.wall_pulse = 0; }
 	if (t.wall_shy < 0) { w('wall_shy must be 0 or more'); t.wall_shy = 0; }
@@ -364,6 +396,9 @@ function formatTile(t, oldLine) {
 	if (t.spawn) parts.push('spawn');
 	if (t.start) parts.push('start');
 	if (t.caption_range) parts.push(`caption_range ${fmt(t.caption_range)}`);
+	if (t.chat_range) parts.push(`chat_range ${fmt(t.chat_range)}`);
+	if (t.chat_auto) parts.push('chat_auto');
+	if (t.chat_name) parts.push(`chat_name ${t.chat_name}`);
 	parts.push(...t.extra);
 	const indent = oldLine ? /^[ \t]*/.exec(oldLine)[0] : '';
 	let s = indent + parts.join('  ');
@@ -400,6 +435,10 @@ function serializeDream(d) {
 		const line = t.caption ? `caption ${t.ch} ${t.caption}` + (t.capComment ? '   ' + t.capComment : '') : null;
 		if (t.capLine >= 0) { if (t.capDirty) repl.set(t.capLine, line); }
 		else if (line) { if (t.line >= 0) add(after, t.line, [line]); else capAfter.push(line); }
+		// Its chat line the same way (after the caption, if both are new).
+		const cl = t.chat ? `chat ${t.ch} ${t.chat}` + (t.chatComment ? '   ' + t.chatComment : '') : null;
+		if (t.chatLine >= 0) { if (t.chatDirty) repl.set(t.chatLine, cl); }
+		else if (cl) { if (t.line >= 0) add(after, t.line, [cl]); else capAfter.push(cl); }
 	}
 	// Tiles: changed ones in place, new ones after the last tile line (or before the map).
 	const newTiles = [];
@@ -666,6 +705,7 @@ async function loadAll() {
 		S.gameMtime = await S.fs.modified('romfs/game.txt');
 		const m = /^[ \t]*first_dream[ \t]*=[ \t]*([^ \t#\r\n]+)/m.exec(S.gameTxt);
 		if (m) S.firstDream = m[1];
+		S.everyNight = /^[ \t]*night_start[ \t]*=[ \t]*first_dream\b/m.test(S.gameTxt);
 	} catch (e) { S.gameTxt = null; }
 	S.firstDirty = false;
 	S.dreams.clear();
@@ -697,7 +737,7 @@ function checkDream(d) {
 	// Picture sizes (the parser only knows names): frames must match the top picture; scroll needs a power-of-two
 	// texture from gfx/textures (romfs/gfx/single/ is made only from those).
 	const pow2 = n => n >= 8 && (n & (n - 1)) === 0;
-	let spots = 0, fxCells = 0;
+	let spots = 0, fxCells = 0, chatSpots = 0;
 	for (const t of d.tiles) {
 		const top = S.pics.get(t.top);
 		if (top) for (const f of t.frames) {
@@ -712,17 +752,22 @@ function checkDream(d) {
 			else if (!pow2(top.w) || !pow2(top.h)) out.push({ msg: `'${t.ch}' slides, but its top picture is ${top.w}x${top.h}; sliding needs sides of 8, 16, 32... pixels`, ch: t.ch, bad: true });
 		}
 		if (t.caption) spots += cellCount(d, t.ch);
+		if (t.chat) chatSpots += cellCount(d, t.ch);
 		if (tileHasFx(t)) fxCells += cellCount(d, t.ch);
 	}
 	if (spots > LIM.CAPTION_SPOTS) out.push({ msg: `${spots} cells have captions; the game shows the first ${LIM.CAPTION_SPOTS}` });
+	if (chatSpots > LIM.CHAT_SPOTS) out.push({ msg: `${chatSpots} cells have chat boxes; you can talk to the first ${LIM.CHAT_SPOTS} (from the top row down)` });
 	if (fxCells > LIM.FX_CELLS) out.push({ msg: `${fxCells} cells move or fade by themselves; the game moves the first ${LIM.FX_CELLS} (from the top row down) and keeps the rest still` });
 	return out;
 }
 
+// Which nights begin in first_dream: every one with game.txt's night_start = first_dream, else only night 1.
+function firstWhen() { return S.everyNight ? 'every night' : 'night 1'; }
+
 function globalProblems() {
 	const out = [];
 	if (S.dreams.size > LIM.DREAMS) out.push({ msg: `The game reads at most ${LIM.DREAMS} dreams; you have ${S.dreams.size}`, bad: true });
-	if (!S.dreams.has(S.firstDream)) out.push({ msg: `game.txt starts night 1 in "${S.firstDream}", which doesn't exist`, bad: true });
+	if (!S.dreams.has(S.firstDream)) out.push({ msg: `game.txt starts ${firstWhen()} in "${S.firstDream}", which doesn't exist`, bad: true });
 	for (const n of S.picDupes) out.push({ msg: `Two pictures are called "${n}" (in textures and objects); rename one`, bad: true });
 	let area = 0;
 	for (const [n, p] of S.pics) {
@@ -1133,6 +1178,11 @@ function drawMap() {
 				g.fillStyle = '#f4ecff'; g.strokeStyle = '#000'; g.lineWidth = 1;
 				g.beginPath(); g.ellipse(bx, by, r * 1.3, r, 0, 0, Math.PI * 2); g.fill(); g.stroke();
 			}
+			if (t.chat) {   // a little chat box, bottom left (dark, with a gold edge like the game's)
+				const r = Math.max(2.5, cs * 0.13), bw = r * 2.8, bh = r * 1.8, bx = X + 1.5, by = Y + cs - bh - 1.5;
+				g.fillStyle = '#1a1430'; g.strokeStyle = '#ffe9a0'; g.lineWidth = 1;
+				g.fillRect(bx, by, bw, bh); g.strokeRect(bx, by, bw, bh);
+			}
 			// Arrow pointing the `facing` way: white = you arrive here through a link, gold = a night starts here,
 			// gold with a white edge = both.
 			const isSpawn = spawnTile && t === spawnTile, isStart = startTile && t === startTile;
@@ -1249,6 +1299,7 @@ function hoverText(c) {
 	if (t.spawn) s += '  (you arrive on these)';
 	if (t.start) s += '  (a night starts on these)';
 	if (t.caption) s += `  "${t.caption}"`;
+	if (t.chat) s += `  (talk: ${t.chat_name ? t.chat_name.replace(/_/g, ' ') + ': ' : ''}"${t.chat.length > 40 ? t.chat.slice(0, 40) + '...' : t.chat}")`;
 	if (d.set.darkness) s += `  (light ${lightGrid(d)[c.z][c.x]})`;
 	return s;
 }
@@ -1451,7 +1502,7 @@ function drawTileEditor() {
 		if (c.length !== 1 || c === ' ' || c === '\t') { chIn.value = t.ch; return; }
 		if (c !== t.ch && tileOf(d, c)) { alert(`'${c}' is already used by another tile kind.`); chIn.value = t.ch; return; }
 		const old = t.ch;
-		editTile(x => { x.ch = c; if (x.caption) x.capDirty = true; for (const r of d.grid) for (let i = 0; i < r.length; i++) if (r[i] === old) r[i] = c; });
+		editTile(x => { x.ch = c; if (x.caption) x.capDirty = true; if (x.chat) x.chatDirty = true; for (const r of d.grid) for (let i = 0; i < r.length; i++) if (r[i] === old) r[i] = c; });
 		S.sel = S.brush = c;
 		refreshAll();
 	};
@@ -1588,6 +1639,26 @@ function drawTileEditor() {
 		{ id: 'capRange', min: 0 }), el('span', { class: 'hint', text: 'tiles (0 = as far as the fog)' })));
 	box.append(el('div', { class: 'hint', text: 'Floats over every cell of this kind (a tile above the floor, or just above its object), fades with the fog, and hides behind tall walls. ' +
 		'"Seen within" hides it farther away than that (it fades in over the last tile).' }));
+	// Chat box: one page per line here, written to the file as one "chat" line with | between the pages.
+	const chat = el('textarea', { id: 'chatEdit', rows: 3, placeholder: 'words in a box when you talk to it (none); one page per line',
+		value: t.chat ? t.chat.split('|').map(p => p.trim()).join('\n') : '', style: 'flex:1' });
+	chat.onchange = () => editTile(x => {
+		const pages = chat.value.split('\n').map(p => p.replace(/[#|]/g, '').trim()).filter(Boolean);
+		x.chat = pages.length ? pages.join(' | ').slice(0, LIM.CHAT) : null;
+		x.chatDirty = true;
+	});
+	box.append(row('Chat box', chat));
+	if (t.chat) {
+		const name = el('input', { id: 'chatName', value: t.chat_name.replace(/_/g, ' '), maxlength: LIM.CHAT_NAME, placeholder: 'no name', style: 'flex:1' });
+		name.onchange = () => editTile(x => { x.chat_name = name.value.trim().replace(/\s+/g, '_').replace(/#/g, ''); });
+		box.append(row('Name on it', name));
+		box.append(row('Talk within', numInput(t.chat_range || 1.5, 0.5, v => { if (v > 0) editTile(x => { x.chat_range = v === 1.5 ? 0 : v; }); else drawTileEditor(); },
+			{ id: 'chatRange', min: 0.5 }), el('span', { class: 'hint', text: 'tiles' })));
+		box.append(row('', el('label', {}, el('input', { type: 'checkbox', id: 'chatAuto', checked: t.chat_auto,
+			onchange: e => editTile(x => { x.chat_auto = e.target.checked; }) }), ' opens by itself the first time you come that close')));
+	}
+	box.append(el('div', { class: 'hint', text: 'In the game: walk up to it facing it and press A. The words type out in a box at the bottom of the top screen; ' +
+		'A turns the page, B closes it. A page too long for the box carries on by itself. Use it for longer words than a caption.' }));
 	const note = el('input', { value: t.comment.replace(/^#\s?/, ''), placeholder: 'a note for yourself', style: 'flex:1' });
 	note.onchange = () => editTile(x => { x.comment = note.value.trim() ? '# ' + note.value.trim() : ''; });
 	box.append(row('Note', note));
@@ -1618,7 +1689,7 @@ function newTile(from) {
 	const base = from || tileOf(d, S.brush) || d.tiles[0];
 	const t = freshTile(ch);
 	if (base) Object.assign(t, JSON.parse(JSON.stringify(base)), { ch, line: -1, spawn: false, start: false, comment: '', extra: [],
-		capLine: -1, capComment: '', capDirty: false });
+		capLine: -1, capComment: '', capDirty: false, chatLine: -1, chatComment: '', chatDirty: false });
 	else t.top = [...S.pics.keys()][0] || null;
 	t.dirty = true;
 	d.tiles.push(t);
@@ -1633,6 +1704,7 @@ function deleteTile(t) {
 	for (const r of d.grid) for (let i = 0; i < r.length; i++) if (r[i] === t.ch) r[i] = ' ';
 	if (t.line >= 0) d.deletedLines.push(t.line);
 	if (t.capLine >= 0) d.deletedLines.push(t.capLine);
+	if (t.chatLine >= 0) d.deletedLines.push(t.chatLine);
 	d.tiles.splice(d.tiles.indexOf(t), 1);
 	S.sel = null;
 	S.brush = ' ';
@@ -1723,7 +1795,7 @@ function drawSettings() {
 	box.append(el('div', { class: 'hint', text: 'Where this dream sits on the mood chart (other dreams are grey). Your day\'s dot is the average of the dreams you were in; the next night tends to begin in a dream near your recent days.' }));
 	const first = el('input', { type: 'checkbox', checked: S.firstDream === d.file, disabled: S.firstDream === d.file,
 		onchange: () => { S.firstDream = d.file; S.firstDirty = true; refreshAll(); } });
-	box.append(row('', el('label', {}, first, ' night 1 starts here (game.txt)')));
+	box.append(row('', el('label', {}, first, ` ${firstWhen()} starts here (game.txt)`)));
 	drawMood(cv);
 	cv.onmousedown = e => { pushUndo(); S.moodDrag = true; moodAt(e); };
 }
@@ -1866,7 +1938,7 @@ function drawGraph() {
 		g.font = '11px Segoe UI';
 		n.tags = [];
 		if (n.kind === 'dream') {
-			if (n.id === S.firstDream) n.tags.push(['☾ night 1', '#ffd85a']);
+			if (n.id === S.firstDream) n.tags.push([`☾ ${firstWhen()}`, '#ffd85a']);
 			if (!outgoing.has(n.id)) n.tags.push(['no way out', '#ff9a7a']);
 			if (!incoming.has(n.id) && n.id !== S.firstDream) n.tags.push(['nothing leads here', '#9c92b8']);
 		}

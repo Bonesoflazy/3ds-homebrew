@@ -50,6 +50,12 @@ ICON			:=	meta/icon.png
 RSF			:=	meta/app.rsf
 BANNER_IMAGE	:=	meta/banner.png
 BANNER_AUDIO	:=	meta/banner.wav
+# make send: build the .cia and send it to a 3DS running CIA Receiver (apps/receiver), which installs it; then start
+# the game from the HOME Menu. make send IP=192.168.1.20 skips looking for the 3DS. Uses the workspace's
+# tools/send_cia.py (Python).
+SEND_CIA	:=	$(CURDIR)/../../tools/send_cia.py
+# python.org's Python isn't on this shell's PATH, so it's looked for where its installer puts it too.
+PYTHON		?=	$(firstword $(shell command -v python3 2>/dev/null) $(wildcard /c/Users/$(USER)/AppData/Local/Programs/Python/Python3*/python.exe))
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -172,7 +178,7 @@ ifneq ($(ROMFS),)
 	export _3DSXFLAGS += --romfs=$(CURDIR)/$(ROMFS)
 endif
 
-.PHONY: all clean cia
+.PHONY: all clean cia send
 
 #---------------------------------------------------------------------------------
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
@@ -181,12 +187,23 @@ all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
 #---------------------------------------------------------------------------------
 # make cia: builds the .elf (and romfs graphics) first, then packages a .cia
 #---------------------------------------------------------------------------------
+# make cia (and make send) repack the .cia only when something in it changed: the program, the icon, the banner,
+# the RSF, a RomFS file or this Makefile. A fresh make checks it, because only after "all" has run does the .elf
+# carry its new date.
 cia: all
+	@if $(MAKE) -q --no-print-directory $(OUTPUT).cia; then echo "$(TARGET).cia is up to date"; \
+	else $(MAKE) --no-print-directory $(OUTPUT).cia; fi
+
+$(OUTPUT).cia: $(OUTPUT).elf $(RSF) $(ICON) $(BANNER_IMAGE) $(BANNER_AUDIO) $(ROMFS_DEPS) Makefile
 	@bannertool makebanner -i $(BANNER_IMAGE) -a $(BANNER_AUDIO) -o $(BUILD)/banner.bnr
 	@bannertool makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION)" -p "$(APP_AUTHOR)" -i $(ICON) -o $(BUILD)/icon.smdh
 	@makerom -f cia -o $(OUTPUT).cia -target t -exefslogo -elf $(OUTPUT).elf -rsf $(RSF) \
 		-icon $(BUILD)/icon.smdh -banner $(BUILD)/banner.bnr
 	@echo built ... $(TARGET).cia
+
+send: cia
+	@if [ -z "$(PYTHON)" ]; then echo "make send needs Python (see the workspace CLAUDE.md)"; exit 1; fi
+	@"$(PYTHON)" -I $(SEND_CIA) $(if $(IP),--ip $(IP)) $(OUTPUT).cia
 
 $(BUILD):
 	@mkdir -p $@

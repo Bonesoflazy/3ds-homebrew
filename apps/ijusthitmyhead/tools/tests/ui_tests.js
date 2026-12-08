@@ -86,8 +86,16 @@
 			serializeDream(S.cur).split('\n').filter(l => l.startsWith('caption')).join());
 		change($('capRange'), '4');
 		ok('"Seen within" sets caption_range', /tile = .*caption_range 4/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile =')).join());
+		change($('chatEdit'), 'First page | still first\n\nSecond # page');
+		ok('chat box: one page per line, | and # removed', /\ncaption = [^\n]*\nchat = First page  still first \| Second  page\n/.test(serializeDream(S.cur)),
+			serializeDream(S.cur).split('\n').filter(l => l.startsWith('chat')).join());
+		change($('chatName'), 'Old  Woman');
+		change($('chatRange'), '3');
+		$('chatAuto').click();
+		ok('chat name, range and auto', /tile = .*chat_range 3  chat_auto  chat_name Old_Woman/.test(serializeDream(S.cur)), serializeDream(S.cur).split('\n').filter(l => l.startsWith('tile =')).join());
 		change($('chEdit'), 'W');
 		ok('the caption follows a new letter', /\ncaption W the floor/.test(serializeDream(S.cur)) && !/\ncaption =/.test(serializeDream(S.cur)));
+		ok('so does the chat', /\nchat W First/.test(serializeDream(S.cur)) && !/\nchat =/.test(serializeDream(S.cur)));
 		while (S.cur.undo.length) $('undoBtn').click();
 		clickTile('a');
 		change($('tileEditor').querySelector('[data-key=bob]'), '0.2');

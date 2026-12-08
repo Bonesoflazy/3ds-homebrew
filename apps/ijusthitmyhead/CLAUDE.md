@@ -7,8 +7,14 @@ and general 3DS gotchas are in the workspace `CLAUDE.md` (`C:\Users\Jackson\3ds\
   `ijusthitmyhead.3dsx` and `ijusthitmyhead.cia` in this folder. The user can also double-click `build_cia.bat` (from a terminal:
   `./build_cia.bat nopause`). UniqueId **0xFA6E2**, product code CTR-H-IJHH, RSF title `HITHEAD` (never change the UniqueId:
   installs would stop overwriting).
-- **Test in Azahar** with the workspace's `tools/emu.ps1` (see the workspace CLAUDE.md). Holding keys is only roughly timed, so
-  walks overshoot by a step or two; take a screenshot before relying on a position.
+- **Test in Azahar** with the workspace's `tools/emu.ps1` (see the workspace CLAUDE.md). Prefer **quiet testing** (the user
+  works on the same PC): `-Action quiet -App ijusthitmyhead -Rom <full .3dsx path> -Script <script> -Out <folder>`. The game
+  plays `sdmc:/3ds/ijusthitmyhead/autotest.txt` instead of the buttons (`source/input.c`, added 2026-12-07 from Crappy
+  Crafty's; commands at its top: wait, hold, circle, tp X Z [YAW], shot, log), writes BMP shots from its framebuffers, logs
+  "end" when the script is done and carries on with nothing pressed (never quits). Opening the game starts in
+  `first_dream` on its start tiles; `tp` then moves you (the garden's stranger is at cell 19, 12: `tp 18.3 12.5 1.5708`
+  faces him from 1.2 tiles). To test a dream change, edit the romfs file, build, run, then put it back with `cp` + `touch`
+  (see the workspace gotcha). The old visible actions (hold keys) are only roughly timed.
 - **Keep this file up to date** in the same change that alters behaviour, tuning, file formats, art or plans.
 
 ## Concept (the user's idea, 2026-12-06)
@@ -94,6 +100,17 @@ and general 3DS gotchas are in the workspace `CLAUDE.md` (`C:\Users\Jackson\3ds\
        and unnerving"; you only notice things blurring until it is dark or very dark red): now soft dark lids, a
        vignette and a blur; then plain black (080808) straight lids that close evenly. Checked in Azahar (1-minute
        nights); not yet on hardware.
+     - **Loading picture, chat boxes, heart volumes** *(done 2026-12-07, checked in Azahar with the quiet test; not yet
+       on hardware)*: the user found the monitor's beep too loud on its peak, the flower hum right and the eye hum too
+       quiet (now game.txt `volume_beep` 0.12, `volume_hum_flower` 0.3, `volume_hum_eye` 0.65; were 0.22 / 0.3 / 0.34 in
+       code). They asked for a two-frame **loading picture** in the middle of the top screen between dreams, with the
+       loading stretched by about a second "so if in the future we actually need to load a lot of stuff it'll have room"
+       (their idea for it: the stranger's head looking down, covering his eyes with big black hands, then looking up a
+       little at you with his hands behind his head, switching every 0.5 s and wobbling side to side cleanly), as a
+       sprite sheet they can paint: `gfx/loading.png` (Claude's placeholder from `tools/make_loading.ps1`), settings in
+       ui.txt (see Engine "Loading picture"). And **chat boxes** "for certain things", because a caption "can cut off or
+       not be suitable", keeping captions too: the `chat` line and `chat_name` / `chat_range` / `chat_auto` (see the dream
+       format, Engine "Chat boxes", Dream Maker). No shipped dream uses a chat yet (content left to the user).
      - Also offered, not yet agreed: an objects/roofs layer separate from tile kinds (placing objects and roofs anywhere without
        using up tile kinds), and redrawing the objects at 16 px per tile to match the textures.
 
@@ -104,15 +121,18 @@ and general 3DS gotchas are in the workspace `CLAUDE.md` (`C:\Users\Jackson\3ds\
   lowest floor (flash to white, 1 s; you keep falling, no control), or when you touch a tile that links to `wake` (the same
   white jolt; see Links) → **wake screen**: top "Day N" + a wake line fading in, bottom
   the chart with the new day's dot in yellow; after 1 s, A sleeps again (next night), START quits. The day timer runs during
-  walking and fade-ins, not during link fade-outs.
+  walking and fade-ins, not during link fade-outs, the loading picture, or while a chat box is open.
 - **Mood:** each dream has `mood = calm bright` (−10..10). `day.c` accumulates (mood × seconds) for the dream you're in; the day's
   point is the time-weighted average. Bottom screen during a night: the chart with past days (the last 30 joined by a line, older
   ones dimmer) and a pulsing pink square for tonight so far. SELECT switches chart ↔ minimap.
 - **Next night's first dream:** opening the game (and day 1) = `first_dream`, on its start tiles: the user wants quitting
-  to send you back to the pavilion (2026-12-06; `day_start_dream(opening)`). A night begun from the wake screen (A): target = average of the last 3 days ± up to 4 jitter on each
+  to send you back to the pavilion (2026-12-06; `day_start_dream(opening)`). **Every later night does too** while
+  game.txt has `night_start = first_dream` (the user's wish, 2026-12-07: "always spawn back at the pavilion not any
+  random place"; the Dream Maker then labels it "every night"). With `night_start = mood` (the code's default when
+  the line is missing), a night begun from the wake screen (A): target = average of the last 3 days ± up to 4 jitter on each
   axis; every dream gets weight 1 / (1 + dist² / 16) by its mood's distance from the target, and one is drawn by weight. Dreams
   without a `mood` line sit at (0, 0).
-- **`romfs/game.txt`:** `first_dream` (default garden), `day_minutes` (code default 8; game.txt has 4 since the user asked for 4-minute nights, 2026-12-06; fractions OK; set it to 1 to test the end of a night with ui.txt `timer_numbers = on`),
+- **`romfs/game.txt`:** `first_dream` (default garden), `night_start` (first_dream or mood, above), `day_minutes` (code default 8; game.txt has 4 since the user asked for 4-minute nights, 2026-12-06; fractions OK; set it to 1 to test the end of a night with ui.txt `timer_numbers = on`),
   and the `heart_*` numbers (below). To test something in one dream, delete the emulator's `chart.dat`
   (`%APPDATA%\Azahar\sdmc\3ds\ijusthitmyhead\`) so it's day 1, and set `first_dream` to it; put it back afterwards.
 - **Heart monitor** (`heart.c`, drawn by `hud.c`): the heart rate eases toward
@@ -130,9 +150,11 @@ and general 3DS gotchas are in the workspace `CLAUDE.md` (`C:\Users\Jackson\3ds\
   peak (where `s_pulse` is set), except while a shape is drawn; `start_glyph` calls `audio_cue(CUE_HUM_EYE)` or
   `CUE_HUM_FLOWER`. See Engine "Sound".
 - **`romfs/wake.txt`:** one wake line per line; `fall:` lines are used only after falling, the others only after a timed end.
-- **`romfs/ui.txt`:** the HUD's colours, words, nightly chart labels, switches (wave, drift, eye, halo, glyphs, photo) and
-  the end of a night (lids, dim_seconds, lid_seconds, drain, blur, shake, timer_numbers); see
-  Engine, "The surreal HUD".
+- **`romfs/ui.txt`:** the HUD's colours, words, nightly chart labels, switches (wave, drift, eye, halo, glyphs, photo),
+  the end of a night (lids, dim_seconds, lid_seconds, drain, blur, shake, timer_numbers), the chat boxes (chat_box,
+  chat_edge, chat_text, chat_name, chat_prompt, chat_speed) and the loading picture (loading, loading_frames,
+  loading_seconds, loading_hold, loading_wobble, loading_wobble_seconds, loading_scale, loading_back); see Engine, "The
+  surreal HUD", "Chat boxes", "Loading picture".
 - **Save:** `sdmc:/3ds/ijusthitmyhead/chart.dat`, written on a background thread (to `chart.tmp`, then renamed) when a night ends.
   Little-endian: u32 magic `0x4A484D49`, u32 version 1, u32 days_total, u32 count, then `count` × (float calm, float bright),
   oldest first. Keeps the last 365 days (days_total keeps counting, so the day number goes on). A bad or missing file = a fresh
@@ -140,7 +162,8 @@ and general 3DS gotchas are in the workspace `CLAUDE.md` (`C:\Users\Jackson\3ds\
 
 ## Controls
 Circle Pad or D-pad: up/down walk, left/right turn (tank-style). L/R sidestep. Hold B to run. SELECT: chart ↔ minimap.
-On the wake screen A sleeps again. START quits (the chart is saved at the end of each night, not on quitting mid-night).
+A talks to something with a chat box (when the "A" prompt shows); in the box A shows the rest of the page, then turns it, and B
+closes it. On the wake screen A sleeps again. START quits (the chart is saved at the end of each night, not on quitting mid-night).
 Opening the game always starts a night in `first_dream` (see Days).
 
 ## Dream files (`romfs/dreams/<name>.txt`)
@@ -202,6 +225,11 @@ instead of by hand; keep it in step with the format. Summary:
   cell of that kind, 1 tile above the floor, or 0.25 above the object's top (with hover and bob). The tile word
   `caption_range D` (the user's request, 2026-12-06: the pavilion stranger's caption showed from everywhere) shows it only
   within D tiles, fading in over the last tile; 0 or absent = as far as the fog allows. The garden's stranger uses 5.
+- `chat <ch> page | page ...` (the user's request, 2026-12-07; max 399 letters, one per tile kind, 16 per dream, 32 cells
+  to talk to): the words of a **chat box** for every cell of that kind (see Engine "Chat boxes"). Tile words `chat_name
+  NAME` (on the box's tab, `_` for spaces, max 23), `chat_range D` (default 1.5 tiles), `chat_auto` (opens by itself the
+  first time you come that close, once per visit). A kind can have both a caption and a chat. A chat line for a missing
+  tile kind is a warning.
 - `map:` … `end`: rows, north at the top. Comments don't work inside the map (rows may contain `#`).
 - Limits: 64×64 cells, 64 tile kinds, 8 links per tile, 256 objects, 64 dream files. Problems (unknown picture/word/char, no
   spawn) become **warnings on the bottom screen** instead of crashing; only a missing first dream or map is fatal (error screen).
@@ -229,7 +257,12 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
   (`data-key` wall_*) and Tile fades (`#wallFadeAmt` every `#wallFadeTime`; 0 removes `wall_fade`), always shown; a
   Problem when over 128 cells use them. **Glow** (`#glowEdit`, 0–15) above those. Settings: **Darkness** (`#darknessEdit`;
   0 removes the line) and **Lamp light** (colour, `lamp_colour`) after Light. **Caption** is a text box (`#` removed, since it would
-  start a comment), with **Seen within** (`caption_range`) once it has words. Captioned kinds get a small white bubble at
+  start a comment), with **Seen within** (`caption_range`) once it has words. **Chat box** (`#chatEdit`, a textarea: one
+  page per line, written as one `chat` line with ` | ` between pages; `#` and `|` removed), with **Name on it**
+  (`#chatName`, spaces become `_`), **Talk within** (`#chatRange`, 1.5 = default, no word) and **opens by itself**
+  (`#chatAuto`) once it has words; kinds with a chat get a small dark box with a gold edge at the bottom left of their map
+  cells, and the hover text shows "(talk: ...)". Chat lines live on their tile kind like captions (`chat`, `chatLine`,
+  `chatComment`, `chatDirty`; a new one goes after its tile's line, after its caption if that's new too). Captioned kinds get a small white bubble at
   the top left of their map cells.
 - **Centre, Map:** top-down, top textures shaded by height (`0.22 − 0.07 × h` darkness). Along every edge where render.c
   builds a wall face (a lower neighbour, or empty/outside), a strip of the **side** picture (`drawSideBand`: its bottom
@@ -300,10 +333,10 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
 - **Tests:** `sh tools/tests/run_tests.sh` (Git Bash, from this folder): builds pages in `%TMP%\dream_maker_tests` with the real
   dreams, game.txt and pictures in memory (`window.DM_FILES`; nothing on disk changes) and runs headless Chrome. A page that
   never reports (a sound decode outlasting the virtual-time budget, about one run in three) is run again, up to 3 times.
-  `file_tests.js` (90 with the current 6 dreams): every dream round-trips byte for byte with no warnings, CRLF+BOM, each kind
+  `file_tests.js` (104 with the current 8 dreams; chat boxes added 2026-12-07): every dream round-trips byte for byte with no warnings, CRLF+BOM, each kind
   of edit changes only its lines, `sky_top` read/added/bad, `start` tiles, the Update A words (read, written, read back,
   bad values), the wall effects (written, read back, no object needed, bad values, over 128 cells), lamp light (glow, darkness, lamp_colour: read, edited, added, cleared, bad values; lightGrid spread, wall, step), sound (music, ambient, steps written and read back, none, missing sounds, bad volume, steps.txt rules) and captions (in place, added, deleted with the kind, orphan/duplicate, `caption_range`), new/deleted tiles, resize + undo, the new-dream template, problem detection, rename (links, old file, game.txt).
-  `ui_tests.js` (57): palette clicks, brush/rectangle/fill/pick with mouse events, middle-drag panning, the tile editor fields (incl. Moving,
+  `ui_tests.js` (60; incl. the chat box fields): palette clicks, brush/rectangle/fill/pick with mouse events, middle-drag panning, the tile editor fields (incl. Moving,
   a wrong-size frame problem, caption + Seen within + letter rename, bob, tile bob + fade, glow, darkness, breathe 0), settings, the mood
   chart, new kind, resize, clicking boxes and labels on the links page, importing a picture (name clean-up, copy, refusing a
   name from the other folder) and the picture-name problem, the music / ambient pickers and volume, Footsteps (add from the list, empty = by floor), importing a sound (a 50 ms 44.1 kHz stereo WAV becomes 22 kHz mono; longer clips, or a second decode on the page, outlast headless Chrome's virtual-time budget and the page never reports), an Ogg copied as it is (`tools/tests/tiny.ogg`, 50 ms, made with ffmpeg, as `window.TEST_OGG`), a non-Ogg song refused without a yes, Ogg Opus refused, and Ctrl+S while still typing in a box (it fires the box's change first). `?dream=&sel=&view=graph&layers=` work on a test
@@ -336,6 +369,20 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
   to its own texture (`SINGLE_T3X`, `tex3ds -f rgba8888 -z auto`), because a sliding texture must repeat (`GPU_REPEAT`),
   which an atlas can't. render.c loads only the ones a dream scrolls.
 - Nearest filtering; UVs are inset half a texel so the atlas never bleeds. Alpha below 50% is cut out (alpha test).
+- **The loading picture** `gfx/loading.png` (not in the world atlas; its own `romfs/gfx/loading.t3x`): a sprite sheet with
+  its frames side by side, equally wide, any size (`loading_frames` in ui.txt must match). The user paints it; Claude's
+  placeholder (2026-12-07, `tools/make_loading.ps1`, System.Drawing, rerunning it overwrites the PNG) was 128 × 64, two
+  64 × 64 frames in the stranger's colours (outline 000000, body 0E0A14, eyes F0ECFF; hands 050308 with a 4A3D66 edge so
+  they read against his face): his head bowed under the hat with two big hands over his eyes, then chin up, pale eyes
+  on you, elbows out and fingertips showing behind his head. The user then repainted both (top hats), and asked for more
+  width room for frame 2: the sheet is now **192 × 64, two 96 × 64 frames**, each old frame centred in its new one
+  (16 px added each side; frames stay equal widths, and the game centres each, so frame 1 looks the same);
+  make_loading.ps1 draws that layout too. `tools/preview_loading.ps1` writes
+  `gfx/loading_preview.gif` (the user asked for the preview in the game's files, 2026-12-07): the sheet moving as
+  loading.c draws it, from ui.txt's `loading_*` settings (400 × 240 at 2×, 30 fps, a loop that is whole rocks and frame
+  cycles), so a repaint can be seen without building; needs ffmpeg. The build ignores the GIF. The user double-clicks
+  `tools/preview_loading.bat` (a `.ps1` double-clicked only opens in Notepad): it runs the script and opens the GIF;
+  the script deletes the old GIF first and exits 1 (the .bat pauses with the message) if ffmpeg is missing or fails.
 
 ## Engine (source map in `game.h`)
 - Units: 1 tile = 1 unit, x east, z south (grid row), y up. Yaw 0 = north, increasing turns right.
@@ -396,7 +443,8 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
   "folder/name"): decoded whole into linear memory on first use (`ogg_load`: `ov_pcm_total`, then `ov_read` until
   done; or a WAV read straight in), ≤ 512 KB each, 4 MB total, 48 sounds. **Heart monitor** (`audio_cue`, game.txt
   `volume_heart`): its three sounds (`heart/beep`, `hum_flower`, `hum_eye`) load in `audio_init`; the beep plays on
-  channel 8 at 0.22, the hums on channel 9 at 0.3 (flower) / 0.34 (eye), × `volume_heart`; a new cue clears its
+  channel 8 at `volume_beep` (0.12), the hums on channel 9 at `volume_hum_flower` (0.3) / `volume_hum_eye` (0.65; the
+  eye's low chord is mostly below what the 3DS speakers play), all × `volume_heart` (game.txt); a new cue clears its
   channel first. **Footsteps** (channels 2–7, the first whose buffer is
   FREE/DONE, never cleared while playing): per tile kind resolved when the dream changes (`steps_for`: the tile's `steps`, else steps.txt by top
   picture via `render_find_texture`, else `default`). One step per half head-bob (`floor((bob + π/2) / π)` changes) while
@@ -443,6 +491,27 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
   - **End:** at 0 the lids are shut; main.c then runs `PHASE_DAY_END` for 0.6 s (`LIDS_OUT_TIME`, fading to black behind
     them) and wakes. With `lids = off`: no vignette or lids, the old 3 s dissolve (`DAY_OUT_TIME`) and the photo at the
     end; the eye still droops, and drain, blur and shake still work.
+- **Chat boxes** (`chat.c`, the user's request 2026-12-07; dream.c `parse_chat` / `place_chats` → `Dream.chats`,
+  `chat_spots`). Each frame `chat_update` (main.c, while walking or fading in; `can_talk` only in PHASE_WALK) finds the
+  nearest spot within its range (cell centre, flat distance) that you face (within 1.2 rad, or any way within 0.75)
+  with no column taller than your eyes in between (grid steps of 0.2). Then a small prompt (the system font's A button,
+  U+E000, then `chat_name` or ui.txt `chat_prompt`) waves at the bottom centre of the top screen; A (or `chat_auto`, once
+  per visit: `chat_dream` resets it) opens the box: 380 × 70 px at the bottom (`ui_panel_col`, ui.txt `chat_box` at 90%
+  and `chat_edge`), a name tab above its left end (`chat_name` colour), sliding in over 0.15 s. Opening splits the line
+  at `|` and wraps each page word by word to the box (measured with `C2D_TextGetDimensions` at 0.52) into screens of 3
+  lines (max 32 screens), so a long page carries on over more. Letters type out at `chat_speed` (40/s, UTF-8 aware); A
+  shows the rest, then turns the screen (a blinking arrow; a square on the last), and closes after the last; B closes.
+  A can't reopen it for 0.5 s after it closes (mashing A doesn't loop it). While open main.c passes no buttons and a
+  still pad to `player_update`, ignores links and stops the day timer. Drawn by `chat_draw` after `render_world` on
+  both eyes' screen targets (depth test off), before the lids. Closed when a fade, a night's end or a new dream starts.
+- **Loading picture** (`loading.c`, the user's request 2026-12-07). `gfx/loading.png` → `romfs/gfx/loading.t3x`
+  (Makefile `LOADING_T3X`, `tex3ds --atlas`, so any size works), loaded with `C2D_SpriteSheetLoad`, nearest filtering.
+  Frame f of `loading_frames` (2) is a slice of the image's subtexture (u split evenly; tex3ds keeps a lone image
+  upright), `f = (int)(t / loading_seconds) % frames`; drawn at the top screen's centre by `C2D_DrawImageAtRotated`,
+  scale `loading_scale` (2), turned by `loading_wobble` (7°) × sin(2πt / `loading_wobble_seconds` (2)), alpha by
+  `C2D_AlphaImageTint` (fades in over 0.25 s, out over 0.4 s at the fade in). Shown for `loading_hold` (1 s) behind which
+  the next dream is built; `loading = off` (or no sheet) skips it (one frame). `loading_back`: `sky` (the next dream's
+  sky colour, default) or RRGGBB, the colour the dream fades to and from around it.
 - **Breathe:** swell = sin(2πt / period); brightness = 1 − amount × 0.5 × (1 − swell) (stage 1's constant); fog start and range
   × (1 + amount × swell).
 - **Sky picture** (`sky_picture`): a band in the same `s_sky` buffer after the gradient, `repeat × 4` segments at radius
@@ -454,8 +523,10 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
   hidden when a column taller than the line of sight stands between (`in_sight`
   steps the grid every 0.2 tiles). The caption texts are re-parsed into `s_capBuf` (1024 glyphs) each frame.
 - **Fade** (texture stage 3): mixes everything toward a colour by the stage constant's alpha; the clear colour is mixed the same
-  way. Linking (`main.c`): touch → load the target into the second `Dream` slot → fade out to its sky colour (0.9 s) → swap,
-  rebuild the mesh, spawn → fade in (1.1 s, you can already walk). Touches are ignored for 1 s after arriving and during fades.
+  way. Linking (`main.c`): touch → load the target into the second `Dream` slot → fade out to its sky colour (0.9 s; or
+  ui.txt `loading_back`) → `PHASE_LOADING`: the loading picture (below) from its first frame, and on its second frame swap,
+  rebuild the mesh, spawn; it lasts at least `loading_hold` (1 s, counting the build) → fade in (1.1 s, you can already
+  walk; the picture fades out over the first 0.4 s). Touches are ignored for 1 s after arriving and during fades.
   `C3D_FrameBegin` runs before the game logic each frame: it waits for the GPU, so freeing the old mesh on a swap is safe.
 - **Stereo:** two eyes, `Mtx_PerspStereo` (not Tilt: they're drawn upright into textures, see below), iod = slider / 3,
   screen distance 2.0; the right eye is skipped when the slider is 0. Each eye sits 0.48 × iod to the side (up to 0.16 tiles),
@@ -525,7 +596,7 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
     and two tape strips, tinted 38% toward cream (`C2D_PlainImageTint`, blend 1 − 0.62 × fade-in), with blending off for the picture (as in the
     stretch), fading in from the background over 1.2 s; "Day N" moves above it and the wake line below. Without the
     video memory for it there's no photo (the old layout).
-- **Text parsing** helpers shared by dream.c, day.c and heart.c are in `text.c` (BOM/CRLF-safe line reading, comments, numbers,
+- **Text parsing** helpers shared by dream.c, day.c and heart.c are in the workspace's `shared/text.c` (+ `text.h`; the Makefile adds `../../shared` to SOURCES and INCLUDES, and Crappy Crafty uses it too) (BOM/CRLF-safe line reading, comments, numbers,
   hex, and `text_settings()` for `key = value` files like game.txt: each module reads only its own keys).
 - **Building:** the Makefile makes the `.3dsx` depend on every file under `romfs/`, because the template only rebuilds it when the
   code changes (an edited dream would ship stale in the `.3dsx`).
@@ -555,3 +626,27 @@ missing. "Open folder..." takes `apps\ijusthitmyhead` (File System Access API; t
 ## Meta art
 - `meta/icon.png` / `meta/banner.png`: placeholder dizzy face (x eyes, red bump, stars) on `#2B1E45`. `meta/banner.wav`: 1.2 s
   falling "bonk" plus a three-note twinkle. Generated by PowerShell; replace freely.
+- **Moving banner (2026-12-07, the user's request: "the stranger scrolling to the left" over a background from the
+  game).** `meta/banner3d.txt` (commented settings) makes `make cia` build a 3D CGFX banner with the workspace's
+  `tools/banner3d.py`: `meta/banner_back.png` (200 × 120, the pier from the spawn looking north, photographed in
+  Azahar at pixel_size 2 and halved, so one picture pixel = the game's own 2 × 2) fills the top screen, and
+  `gfx/objects/stranger.png` (the dream sprite, so repainting him updates the banner) scrolls right to left as an
+  endless row of strangers right next to each other (the user's follow-up: `spacing = touching`, i.e. his painted
+  width, 30 px × 2 = 60 screen px; 13 of them, 40 screen px a second, a 4.5 s loop that moves the row three places
+  so it joins seamlessly; `spacing = none` brings back the single stranger crossing). 2 screen pixels per sprite
+  pixel, feet on row 196, standing 4 units in front with the 3D slider. The row is one mesh on one moving node, the
+  same hardware-safe animation as a single sprite. The loop is 10 s (the HOME Menu's spin), and the row's speed is
+  rounded so a loop moves it a whole number of places (17 strangers at 42 screen px a second).
+  **On the real 3DS (2026-12-07) the HOME Menu spun the whole banner like a 3D title**, through three versions
+  (pictures under a COMMON node, no COMMON node, under a billboard node). The fourth copies pokeplatinum-3ds's
+  hardware-tested layout: the pier on its own screen-facing billboard bone, the row under an `autorotate` bone
+  that turns against the spin (see `tools/banner3d.py`'s docstring): **that one stands still on the user's old 3DS**
+  (2026-12-07, sent over a copy that had spun, so CIA Receiver's delete-then-install was enough to refresh it).
+  The HOME Menu then cut the edges off in an oval; a ruler picture measured it (see the workspace CLAUDE.md), and
+  the banner now has a frame just inside it (`frame = 2B1E45`, a `B8A6E8` rim, 10 px; the app icon's purple)
+  that the strangers walk in and out from behind. **The user approved it on the 3DS** (2026-12-07: "the banner is good"). The HOME Menu may keep
+  showing an old banner until the title is deleted (System Settings → Data Management) and installed again.
+  It also writes `meta/banner_preview.gif` (the top screen at 2×, for looking at). Without the settings file, or
+  without Python/pycgfx, the build falls back to the still `banner.png` (with a note). Azahar can't show the HOME Menu; if it
+  misbehaves on the 3DS, first set both formats in banner3d.txt to RGBA4
+  (pycgfx's own, the most hardware-tested), and failing that delete banner3d.txt to get the still banner back.

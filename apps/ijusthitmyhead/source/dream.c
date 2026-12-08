@@ -100,6 +100,7 @@ typedef struct { char spawn, start; } Marks;
 // tile <char> [height H] [top TEX] [side TEX] [ceiling H TEX] [object PIC] [size S] [ghost] [link a,b] [spawn] [start]
 //      [frames a,b] [fps N] [scroll X Y] [object_frames a,b] [bob A] [hover H] [pulse A] [shy D]
 //      [wall_bob A] [wall_hover H] [wall_pulse A] [wall_shy D] [wall_fade A S] [glow N] [steps a,b|none]
+//      [caption_range D] [chat_range D] [chat_auto] [chat_name NAME]
 static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 {
 	rest = text_skip_ws(rest);
@@ -124,6 +125,7 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 	while (tok) {
 		if (!strcmp(tok, "height") || !strcmp(tok, "size") || !strcmp(tok, "fps") || !strcmp(tok, "bob") ||
 		    !strcmp(tok, "hover") || !strcmp(tok, "pulse") || !strcmp(tok, "shy") || !strcmp(tok, "caption_range") ||
+		    !strcmp(tok, "chat_range") ||
 		    !strcmp(tok, "wall_bob") || !strcmp(tok, "wall_hover") || !strcmp(tok, "wall_pulse") || !strcmp(tok, "wall_shy")) {
 			char* v = strtok(NULL, " \t");
 			float* dst = !strcmp(tok, "height") ? &t->height : !strcmp(tok, "size") ? &t->obj_size :
@@ -131,7 +133,8 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 			             !strcmp(tok, "hover") ? &t->hover : !strcmp(tok, "pulse") ? &t->pulse :
 			             !strcmp(tok, "shy") ? &t->shy : !strcmp(tok, "wall_bob") ? &t->wall_bob :
 			             !strcmp(tok, "wall_hover") ? &t->wall_hover : !strcmp(tok, "wall_pulse") ? &t->wall_pulse :
-			             !strcmp(tok, "wall_shy") ? &t->wall_shy : &t->caption_range;
+			             !strcmp(tok, "wall_shy") ? &t->wall_shy : !strcmp(tok, "chat_range") ? &t->chat_range :
+			             &t->caption_range;
 			if (!v || !text_float(v, dst)) warn(d, "line %d: %s needs a number", line, tok);
 		} else if (!strcmp(tok, "glow")) {
 			char* v = strtok(NULL, " \t");
@@ -178,6 +181,14 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 			parse_steps(d, line, t, v);
 		} else if (!strcmp(tok, "ghost")) {
 			t->ghost = true;
+		} else if (!strcmp(tok, "chat_auto")) {
+			t->chat_auto = true;
+		} else if (!strcmp(tok, "chat_name")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) { warn(d, "line %d: chat_name needs a name (use _ for spaces, like Tall_Man)", line); break; }
+			if (strlen(v) >= CHAT_NAME_LEN) warn(d, "line %d: chat_name longer than %d letters; cut short", line, CHAT_NAME_LEN - 1);
+			snprintf(t->chat_name, CHAT_NAME_LEN, "%s", v);
+			for (char* c = t->chat_name; *c; c++) if (*c == '_') *c = ' ';
 		} else if (!strcmp(tok, "spawn")) {
 			marks->spawn = ch;
 		} else if (!strcmp(tok, "start")) {
@@ -193,12 +204,14 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 	}
 	if (t->side < 0) t->side = t->top;
 	if (t->has_ceiling && t->ceiling < t->height + 0.5f)
-		warn(d, "line %d: tile '%c' ceiling is below its floor", line, ch);
+		warn(d, "line %d: tile '%c' ceiling %.2f is too low: a ceiling goes at least 0.5 above the tile's own "
+		        "height (%.2f)", line, ch, t->ceiling, t->height);
 	if (t->obj_size <= 0.0f) { warn(d, "line %d: size must be above 0", line); t->obj_size = 1.0f; }
 	if (t->fps <= 0.0f) { warn(d, "line %d: fps must be above 0", line); t->fps = 4.0f; }
 	if (t->pulse < 0.0f || t->pulse > 1.0f) { warn(d, "line %d: pulse must be 0 to 1", line); t->pulse = 0.0f; }
 	if (t->shy < 0.0f) { warn(d, "line %d: shy must be 0 or more", line); t->shy = 0.0f; }
 	if (t->caption_range < 0.0f) { warn(d, "line %d: caption_range must be 0 or more", line); t->caption_range = 0.0f; }
+	if (t->chat_range < 0.0f) { warn(d, "line %d: chat_range must be 0 or more", line); t->chat_range = 0.0f; }
 	if ((t->bob || t->hover || t->pulse || t->shy || t->num_obj_frames) && t->object < 0)
 		warn(d, "line %d: tile '%c' has bob/hover/pulse/shy/object_frames but no object", line, ch);
 	if (t->wall_pulse < 0.0f || t->wall_pulse > 1.0f) { warn(d, "line %d: wall_pulse must be 0 to 1", line); t->wall_pulse = 0.0f; }
@@ -244,6 +257,26 @@ static void parse_caption(Dream* d, int line, char* rest)
 	Caption* c = &d->captions[d->num_captions++];
 	c->ch = ch;
 	snprintf(c->text, CAPTION_LEN, "%s", words);
+}
+
+// chat <ch> page one | page two ...: the words in the box when you talk to that tile kind (A). Each | starts a new
+// page; a page too long for the box goes on over more pages by itself.
+static void parse_chat(Dream* d, int line, char* rest)
+{
+	rest = text_skip_ws(rest);
+	if (!*rest || *rest == ' ') { warn(d, "line %d: chat needs a tile character and words", line); return; }
+	char ch = *rest++;
+	char* words = text_skip_ws(rest);
+	text_strip_comment(words);
+	text_trim_end(words);
+	if (!*words) { warn(d, "line %d: chat needs words after the tile character", line); return; }
+	for (int i = 0; i < d->num_chats; i++)
+		if (d->chats[i].ch == ch) { warn(d, "line %d: tile '%c' has two chat lines (put | between pages)", line, ch); return; }
+	if (d->num_chats >= MAX_CHATS) { warn(d, "line %d: more than %d chat lines", line, MAX_CHATS); return; }
+	if (strlen(words) >= CHAT_LEN) warn(d, "line %d: chat longer than %d letters; cut short", line, CHAT_LEN - 1);
+	Chat* c = &d->chats[d->num_chats++];
+	c->ch = ch;
+	snprintf(c->text, CHAT_LEN, "%s", words);
 }
 
 static void parse_setting(Dream* d, int line, char* key, char* val)
@@ -359,6 +392,26 @@ static void place_captions(Dream* d)
 	}
 }
 
+// Each cell of a tile kind with a chat line is a place you can talk.
+static void place_chats(Dream* d)
+{
+	for (int i = 0; i < d->num_chats; i++) {
+		int ti = -1;
+		for (int k = 0; k < d->num_tiles; k++) if (d->tiles[k].ch == d->chats[i].ch) ti = k;
+		if (ti < 0) { warn(d, "chat for '%c', but there's no tile '%c'", d->chats[i].ch, d->chats[i].ch); continue; }
+		for (int z = 0; z < d->h; z++)
+			for (int x = 0; x < d->w; x++) {
+				if (d->cells[z][x] != ti) continue;
+				if (d->num_chat_spots >= MAX_CHAT_SPOTS) { warn(d, "more than %d cells to talk to; the rest are left out", MAX_CHAT_SPOTS); return; }
+				ChatSpot* s = &d->chat_spots[d->num_chat_spots++];
+				s->x = x + 0.5f;
+				s->z = z + 0.5f;
+				s->chat = (u8)i;
+				s->tile = (u8)ti;
+			}
+	}
+}
+
 bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 {
 	memset(d, 0, sizeof(*d));
@@ -409,6 +462,7 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 		if (!*t || *t == '#') continue;
 		if (!strncmp(t, "tile", 4) && (t[4] == ' ' || t[4] == '\t')) { parse_tile(d, line, t + 5, &marks); continue; }
 		if (!strncmp(t, "caption", 7) && (t[7] == ' ' || t[7] == '\t')) { parse_caption(d, line, t + 8); continue; }
+		if (!strncmp(t, "chat", 4) && (t[4] == ' ' || t[4] == '\t')) { parse_chat(d, line, t + 5); continue; }
 		text_strip_comment(t);
 		if (!strcmp(t, "map:") || !strcmp(t, "map")) { in_map = true; map_seen = true; continue; }
 
@@ -475,6 +529,7 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 
 	place_objects(d);
 	place_captions(d);
+	place_chats(d);
 
 	d->min_h = 1e9f; d->max_h = -1e9f;
 	for (int z = 0; z < d->h; z++)

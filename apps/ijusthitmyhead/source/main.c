@@ -18,8 +18,11 @@
 #define FALL_OUT_TIME 1.0f    // jolting awake (to white) after falling
 #define FALL_DEPTH    1.5f    // how far below the dream's lowest floor you fall before waking
 #define LINK_COOLDOWN 1.0f    // after arriving, touching things does nothing for this long
+#define LOAD_IN_TIME  0.25f   // the loading picture fading in...
+#define LOAD_OUT_TIME 0.4f    // ...and out, as the next dream fades in
 
-typedef enum { PHASE_WALK, PHASE_LINK_OUT, PHASE_FADE_IN, PHASE_DAY_END, PHASE_WAKE } Phase;
+// A link: LINK_OUT (fade to the next sky) -> LOADING (the loading picture; the dream is built) -> FADE_IN.
+typedef enum { PHASE_WALK, PHASE_LINK_OUT, PHASE_LOADING, PHASE_FADE_IN, PHASE_DAY_END, PHASE_WAKE } Phase;
 
 static Dream  s_dreams[2];   // the current dream and the one being linked to (big, so not on the stack)
 static int    s_cur;
@@ -51,7 +54,8 @@ static const char* pick_link(const Dream* d, const TileDef* t)
 
 // Loads and enters tonight's first dream. Only call between C3D_FrameBegin and C3D_FrameEnd (or before the loop).
 // Opening the game always starts in first_dream (the user's wish: quitting sends you back to the pavilion); nights
-// after waking up start in a dream picked by mood.
+// after waking up do too with game.txt's night_start = first_dream (the user's wish, 2026-12-07), else they start
+// in a dream picked by mood.
 static bool start_night(char* err, size_t errlen, bool opening)
 {
 	day_begin();
@@ -63,6 +67,7 @@ static bool start_night(char* err, size_t errlen, bool opening)
 	if (opening && !audio_on()) dream_warn(&s_dreams[s_cur], "No sound: sd:/3ds/dspfirm.cdc is missing (run DSP1)");
 	if (!render_build(&s_dreams[s_cur])) { snprintf(err, errlen, "Out of memory building %s", name); return false; }
 	player_spawn(&s_player, &s_dreams[s_cur], true);
+	chat_dream(&s_dreams[s_cur]);
 	return true;
 }
 
@@ -77,10 +82,13 @@ int main(int argc, char* argv[])
 	hud_init();
 	srand((unsigned)osGetTime());
 	s_numAll = dream_list(s_all, MAX_DREAMS);
+	in_init(&s_player);
 
 	char err[160] = "";
 	bool ok = render_init(err, sizeof(err));
 	if (ok) {
+		chat_init();
+		loading_init();
 		day_init();
 		heart_init();
 		audio_init();
@@ -93,12 +101,15 @@ int main(int argc, char* argv[])
 		u32 fade_rgb = 0x000000;
 		float day_time = 0.0f, wake_time = 0.0f;
 		bool fell = false, photo = false, snapped = false;   // snapped: tonight's wake photo is taken
+		float load_t = 0.0f, load_alpha = 0.0f;   // the loading picture: seconds shown, how visible
+		int   load_frames = 0;
+		bool  load_fading = false;                // it fades out during the fade in after a link
 		HudMode hud_mode = HUD_CHART;
 
 		u64 last = osGetTime();
 		while (aptMainLoop()) {
-			hidScanInput();
-			u32 down = hidKeysDown();
+			in_scan();
+			u32 down = in_down();
 			if (down & KEY_START) break;
 			if (down & KEY_SELECT) hud_mode = hud_mode == HUD_CHART ? HUD_MAP : HUD_CHART;
 
@@ -110,14 +121,27 @@ int main(int argc, char* argv[])
 			// Begin the frame first: it waits for the GPU to finish the last one, so swapping dreams below can
 			// safely free the old mesh.
 			C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+			in_frame_start();
 
 			Dream* d = &s_dreams[s_cur];
+			float tx, tz, tyaw;
+			if (in_take_tp(&tx, &tz, &tyaw)) {   // a test script moving you
+				const TileDef* t = dream_tile(d, (int)tx, (int)tz);
+				s_player.x = tx; s_player.z = tz; s_player.yaw = tyaw;
+				s_player.y = s_player.cam_y = t ? t->height : 0.0f;
+				s_player.vy = 0.0f;
+			}
 			if (phase == PHASE_WALK || phase == PHASE_FADE_IN) {
-				circlePosition pad;
-				hidCircleRead(&pad);
-				int touched = player_update(&s_player, d, hidKeysHeld(), pad, dt);
-				day_track(d, dt);
-				day_time += dt;
+				// A chat box holds you still and stops the night's clock while you read.
+				bool chatting = chat_update(d, &s_player, down, phase == PHASE_WALK, dt);
+				circlePosition pad = { 0, 0 };
+				if (!chatting) in_circle(&pad);
+				int touched = player_update(&s_player, d, chatting ? 0 : in_held(), pad, dt);
+				if (chatting) touched = -1;
+				else {
+					day_track(d, dt);
+					day_time += dt;
+				}
 				// The wake photo: the last steady view, just before the world starts to shake.
 				if (ui.lids && !snapped && day_length() - day_time <= fmaxf(ui.shake_secs, 0.5f)) { photo = true; snapped = true; }
 
@@ -145,23 +169,35 @@ int main(int argc, char* argv[])
 						phase = PHASE_LINK_OUT;
 						heart_jolt();
 						audio_dream(next);   // a different song fades out with the picture
-						fade_rgb = next->sky;
+						fade_rgb = loading_back(next->sky);   // the next sky, or ui.txt's loading_back
 						fade_time = FADE_OUT_TIME;
 					} else {
 						dream_warn(d, "link: %s", target ? lerr : "no other dreams for \"any\"");
 						cooldown = LINK_COOLDOWN;
 					}
 				}
-			} else if (phase == PHASE_DAY_END) {
-				// No control, but a fall keeps falling.
-				circlePosition still = { 0, 0 };
-				player_update(&s_player, d, 0, still, dt);
+			} else {
+				chat_update(d, &s_player, 0, false, dt);   // closes the box
+				if (phase == PHASE_DAY_END) {
+					// No control, but a fall keeps falling.
+					circlePosition still = { 0, 0 };
+					player_update(&s_player, d, 0, still, dt);
+				}
 			}
 
 			if (phase == PHASE_LINK_OUT) {
 				fade += dt / fade_time;
 				if (fade >= 1.0f) {
 					fade = 1.0f;
+					phase = PHASE_LOADING;
+					load_t = 0.0f;
+					load_frames = 0;
+					load_fading = false;
+				}
+			} else if (phase == PHASE_LOADING) {
+				// The loading picture is on screen from this phase's first frame; the next dream is built on the
+				// second, behind it. It stays up for at least loading_hold seconds (ui.txt), counting the build.
+				if (load_frames++ == 1) {
 					s_cur = 1 - s_cur;
 					d = &s_dreams[s_cur];
 					if (!render_build(d)) {
@@ -171,14 +207,26 @@ int main(int argc, char* argv[])
 						break;
 					}
 					player_spawn(&s_player, d, false);
+					chat_dream(d);
+				}
+				load_t += dt;
+				load_alpha = fminf(1.0f, load_t / LOAD_IN_TIME);
+				if (load_frames > 1 && load_t >= loading_hold()) {
 					phase = PHASE_FADE_IN;
 					fade_time = FADE_IN_TIME;
 					cooldown = LINK_COOLDOWN;
+					load_fading = true;
 				}
 			} else if (phase == PHASE_FADE_IN) {
 				fade -= dt / fade_time;
 				if (fade <= 0.0f) { fade = 0.0f; phase = PHASE_WALK; }
-			} else if (phase == PHASE_DAY_END) {
+			}
+			if (load_fading) {
+				load_t += dt;
+				load_alpha -= dt / LOAD_OUT_TIME;
+				if (load_alpha <= 0.0f || phase != PHASE_FADE_IN) { load_alpha = 0.0f; load_fading = false; }
+			}
+			if (phase == PHASE_DAY_END) {
 				fade += dt / fade_time;
 				if (fade >= 1.0f) {
 					fade = 1.0f;
@@ -211,6 +259,8 @@ int main(int argc, char* argv[])
 			} else {
 				if (photo) { render_photo(d, &s_player); photo = false; }   // the wake screen's picture of this moment
 				render_world(d, &s_player, fade, fade_rgb);
+				chat_draw(d);
+				if (load_alpha > 0.0f) loading_draw(load_alpha, load_t);
 				hud_draw_lids();
 				hud_draw(bottom, d, &s_player, hud_mode);
 			}
@@ -220,6 +270,10 @@ int main(int argc, char* argv[])
 
 	audio_exit();
 	day_shutdown();   // let a chart save finish
+	loading_exit();
+	chat_exit();
+	bool autotest = in_autotest();
+	in_exit();
 	render_exit();
 	hud_exit();
 	C2D_Fini();
@@ -227,5 +281,8 @@ int main(int argc, char* argv[])
 	if (!ok) fatal(err);
 	gfxExit();
 	romfsExit();
+	// A test script never gets here (it carries on with nothing pressed), but just in case: an app that exits makes
+	// Azahar bring its window to the front, over whatever the user is doing.
+	if (autotest) for (;;) svcSleepThread(1000000000LL);
 	return 0;
 }

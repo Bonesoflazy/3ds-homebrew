@@ -9,6 +9,10 @@
 //   heart.c   the heart monitor: a heart rate driven by the dream's mood, your pace and frights, and its trace
 //   hud.c     bottom screen (heart monitor, mood chart or minimap, dream name, warnings, controls), wake-up screens
 //   ui.c      the look of the HUD from romfs/ui.txt: gradient, waving panels, drifting text, the eye, the halo
+//   chat.c    chat boxes: words on a box at the bottom of the top screen when you talk to something (A)
+//   input.c   buttons and Circle Pad, or a test script (Claude's quiet emulator tests), and screenshots
+//   loading.c the loading picture between dreams (gfx/loading.png, a sprite sheet)
+//   audio.c   music, ambient loops, footsteps, the heart monitor's sounds
 #pragma once
 #include <3ds.h>
 #include <citro3d.h>
@@ -39,6 +43,10 @@
 #define MAX_CAPTIONS  16      // caption lines per dream
 #define CAPTION_LEN   48
 #define MAX_CAPTION_SPOTS 32  // cells showing a caption
+#define MAX_CHATS     16      // chat lines per dream (one per tile kind)
+#define CHAT_LEN      400     // one chat line: all its pages, "|" between them
+#define CHAT_NAME_LEN 24      // chat_name (the name on the box's tab)
+#define MAX_CHAT_SPOTS 32     // cells you can talk to
 #define MAX_FX_CELLS  128     // cells with wall effects (wall_bob ... wall_fade); the rest stay still
 #define MAX_GLOW      15      // light levels, as in Minecraft: a glow N tile lights N, one less on each tile further
 #define SOUND_NAME_LEN 32     // a sound's file name in romfs/audio/<folder>/ without .wav
@@ -71,6 +79,10 @@ typedef struct {
 	float pulse;                    // the object grows and shrinks by this fraction
 	float shy;                      // the object vanishes when you come this close (and can be walked through)
 	float caption_range;            // its caption shows only within this many tiles (0 = as far as the fog allows)
+	// A chat box (the user's request, 2026-12-07; the "chat" line holds the words): A talks within chat_range.
+	float chat_range;               // tiles from the cell's centre (0 = the default, CHAT_RANGE)
+	bool  chat_auto;                // it opens by itself the first time you come that close (once per visit)
+	char  chat_name[CHAT_NAME_LEN]; // shown on the box's tab ("" = none); underscores become spaces
 	// The tile itself (its top, sides and roof) can do the same (the user's request, 2026-12-06), only for looks:
 	// you still stand on it and bump into it where it really is.
 	float wall_bob;                 // floats up and down by this much (3 s)
@@ -91,6 +103,9 @@ static inline bool tile_has_fx(const TileDef* t)
 
 typedef struct { char ch; char text[CAPTION_LEN]; } Caption;          // caption <ch> words...
 typedef struct { float x, y, z, range; u8 caption; } CaptionSpot;    // where one floats (range 0 = no limit)
+typedef struct { char ch; char text[CHAT_LEN]; } Chat;                // chat <ch> page | page | ...
+typedef struct { float x, z; u8 chat, tile; } ChatSpot;              // a cell you can talk to
+#define CHAT_RANGE 1.5f   // how close you must be to talk, without chat_range
 
 typedef struct {
 	float x, z, y;      // bottom centre
@@ -121,6 +136,10 @@ typedef struct {
 	int     num_captions;
 	CaptionSpot spots[MAX_CAPTION_SPOTS];
 	int     num_spots;
+	Chat    chats[MAX_CHATS];
+	int     num_chats;
+	ChatSpot chat_spots[MAX_CHAT_SPOTS];
+	int     num_chat_spots;
 	float   fog_start, fog_end;   // in tiles from the eye
 	int     w, h;
 	u8      cells[MAP_MAX_H][MAP_MAX_W];   // index into tiles[], NO_TILE = empty (bottomless, can't walk)
@@ -185,18 +204,8 @@ void player_spawn(Player* p, const Dream* d, bool night_start);   // on a random
 // an object touched, a floor stepped on), or -1.
 int  player_update(Player* p, const Dream* d, u32 held, circlePosition pad, float dt);
 
-// ---- text.c -----------------------------------------------------------------------------------
-char* text_read(const char* path);        // whole file, NUL-terminated (free() it); NULL if missing
-char* text_body(char* buf);               // skips a UTF-8 BOM
-char* text_next_line(char** cursor);      // cuts the next line (trailing spaces and \r removed); NULL at the end
-char* text_skip_ws(char* s);
-void  text_trim_end(char* s);
-void  text_strip_comment(char* s);        // a '#' at the start or after a space starts a comment
-bool  text_float(const char* s, float* out);
-bool  text_hex(const char* s, u32* out);  // RRGGBB
-bool  text_two_floats(char* val, float* a, float* b);
-// Reads a commented "key = value" file, calling fn for each setting. False if the file is missing.
-bool  text_settings(const char* path, void (*fn)(const char* key, char* val));
+// ---- text.c (shared/text.h) --------------------------------------------------------------------
+#include "text.h"
 
 // ---- day.c ------------------------------------------------------------------------------------
 // A day is one night of dreaming. It ends after day_minutes (romfs/game.txt) or when you fall out of a dream.
@@ -208,7 +217,7 @@ typedef struct { float calm, bright; } MoodPoint;
 void        day_init(void);                // game.txt, wake.txt, every dream's mood, and the saved chart
 void        day_begin(void);               // start tracking a new day
 const char* day_start_dream(bool opening); // where tonight's dreaming starts (opening the game or day 1: first_dream;
-                                           // later nights: by mood)
+                                           // later nights: first_dream too with night_start = first_dream, else by mood)
 float       day_length(void);              // seconds
 void        day_track(const Dream* d, float dt);
 MoodPoint   day_live_point(void);          // today so far
@@ -264,6 +273,19 @@ typedef struct {
 	float lid_secs;                  // the lids start closing this long before the end
 	float shake_secs, shake;         // the world shakes for this long before they shut, this hard at the end (0..2)
 	bool  lids, drain, blur, timer_numbers;
+	// Chat boxes:
+	u32   chat_box, chat_edge, chat_text, chat_name;   // the box, its waving outline, the words, the name on its tab
+	char  chat_prompt[UI_WORD_LEN];                    // next to the A button when you can talk (without a name)
+	float chat_speed;                                  // letters a second as the words type out (0 = all at once)
+	// The loading picture between dreams:
+	bool  loading;
+	int   load_frames;                    // frames side by side in gfx/loading.png
+	float load_secs;                      // each frame shows this long
+	float load_hold;                      // seconds it stays up
+	float load_wobble, load_wobble_secs;  // degrees it rocks to each side, seconds for one rock there and back
+	float load_scale;                     // screen pixels per picture pixel
+	bool  load_back_sky;                  // behind it: the next dream's sky colour...
+	u32   load_back;                      // ...or this
 } UiLook;
 extern UiLook ui;
 
@@ -290,6 +312,7 @@ u32  ui_col(u32 rgb, float alpha);    // RRGGBB + alpha as a citro2d colour
 u32  ui_mix(u32 a, u32 b, float t);   // RRGGBB
 void ui_background(float w, float h, float t);
 void ui_panel(float x, float y, float w, float h, float t, float seed);
+void ui_panel_col(float x, float y, float w, float h, float t, float seed, u32 fill, u32 edge);   // citro2d colours
 void ui_drift_text(C2D_TextBuf buf, const char* s, float cx, float y, float size, u32 col, float amount, float t);
 void ui_eye(float x, float y, float r, float yaw, float t);
 void ui_halo(float x, float y, float r, float t);
@@ -303,3 +326,36 @@ void hud_draw_lids(void);    // the closing eyelids over the top screen (after r
 // The wake-up screens: "Day N" and the wake line on top (both eyes), the full chart on the bottom.
 void hud_draw_wake(C3D_RenderTarget* top_left, C3D_RenderTarget* top_right, C3D_RenderTarget* bottom, float t);
 void hud_exit(void);
+
+// ---- input.c ----------------------------------------------------------------------------------
+// The buttons and the Circle Pad, or a test script (sdmc:/3ds/ijusthitmyhead/autotest.txt; commands in input.c).
+void in_init(const Player* p);
+void in_scan(void);                // once a frame, instead of hidScanInput
+u32  in_held(void);
+u32  in_down(void);
+void in_circle(circlePosition* c);
+bool in_autotest(void);
+bool in_take_tp(float* x, float* z, float* yaw);   // a script's "tp", once
+void in_frame_start(void);         // after C3D_FrameBegin: a screenshot the script asked for
+void in_exit(void);
+
+// ---- chat.c -----------------------------------------------------------------------------------
+// Chat boxes (the user's request, 2026-12-07): a box at the bottom of the top screen with words that type out, page
+// by page, for things a floating caption can't hold. Captions stay as the other way.
+void chat_init(void);
+void chat_dream(const Dream* d);   // a new dream: closes the box and forgets which chats opened by themselves
+// Every frame. can_talk: you can walk (not during fades or the end of a night). Returns true while the box is open
+// (main.c holds you still and pauses the night's clock).
+bool chat_update(const Dream* d, const Player* p, u32 down, bool can_talk, float dt);
+void chat_close(void);
+void chat_draw(const Dream* d);    // the box or the "A" prompt, on the top screen after render_world
+void chat_exit(void);
+
+// ---- loading.c --------------------------------------------------------------------------------
+// The loading picture between dreams (the user's request, 2026-12-07): a sprite sheet (gfx/loading.png, frames side
+// by side) shown in the middle of the top screen, swapping frames and rocking side to side. Settings in ui.txt.
+void  loading_init(void);
+float loading_hold(void);          // seconds the picture stays up between the fade out and the fade in
+u32   loading_back(u32 sky);       // the colour behind it (the next dream's sky, or ui.txt loading_back)
+void  loading_draw(float alpha, float t);   // t = seconds since it appeared
+void  loading_exit(void);

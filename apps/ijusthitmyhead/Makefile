@@ -33,9 +33,9 @@ include $(DEVKITARM)/3ds_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
-SOURCES		:=	source
+SOURCES		:=	source ../../shared
 DATA		:=	data
-INCLUDES	:=	include
+INCLUDES	:=	include ../../shared
 GRAPHICS	:=	gfx
 #GFXBUILD	:=	$(BUILD)
 ROMFS		:=	romfs
@@ -50,6 +50,19 @@ ICON			:=	meta/icon.png
 RSF			:=	meta/app.rsf
 BANNER_IMAGE	:=	meta/banner.png
 BANNER_AUDIO	:=	meta/banner.wav
+# make send: build the .cia and send it to a 3DS running CIA Receiver (apps/receiver), which installs it; then start
+# the game from the HOME Menu. make send IP=192.168.1.20 skips looking for the 3DS. Uses the workspace's
+# tools/send_cia.py (Python).
+SEND_CIA	:=	$(CURDIR)/../../tools/send_cia.py
+# The moving banner (the stranger crossing the pier): settings for the workspace's tools/banner3d.py. Without the
+# file, or without Python and tools/bin/pycgfx, the banner is the still BANNER_IMAGE. python.org's Python isn't on
+# this shell's PATH, so it's looked for where its installer puts it too.
+BANNER_3D	:=	meta/banner3d.txt
+BANNER3D_PY	:=	$(CURDIR)/../../tools/banner3d.py
+PYCGFX		:=	$(CURDIR)/../../tools/bin/pycgfx/main.py
+# What the moving banner is made from: the settings, the pictures they name (back = / sprite = lines) and the tool.
+BANNER3D_DEPS	:=	$(wildcard $(BANNER_3D) $(BANNER3D_PY) $(shell sed -n 's/^\(back\|sprite\)[ \t]*=[ \t]*\([^ \t\#]*\).*/\2/p' $(BANNER_3D) 2>/dev/null))
+PYTHON		?=	$(firstword $(shell command -v python3 2>/dev/null) $(wildcard /c/Users/$(USER)/AppData/Local/Programs/Python/Python3*/python.exe))
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -172,7 +185,7 @@ ifneq ($(ROMFS),)
 	export _3DSXFLAGS += --romfs=$(CURDIR)/$(ROMFS)
 endif
 
-.PHONY: all clean cia
+.PHONY: all clean cia send
 
 #---------------------------------------------------------------------------------
 # World art: every PNG in gfx/textures/ (walls, floors) and gfx/objects/ (standing pictures) goes into one atlas, and
@@ -184,15 +197,22 @@ TEXTURE_PNGS	:=	$(sort $(wildcard $(GRAPHICS)/textures/*.png)) $(sort $(wildcard
 TEXTURE_ATLAS	:=	$(GFXBUILD)/textures.t3x
 # Each gfx/textures PNG also on its own, for tiles that scroll (a repeating picture can't live in the atlas).
 SINGLE_T3X	:=	$(patsubst $(GRAPHICS)/textures/%.png,$(GFXBUILD)/single/%.t3x,$(wildcard $(GRAPHICS)/textures/*.png))
+# The loading picture between dreams: a sprite sheet with its frames side by side (see source/loading.c). Packed as an
+# atlas so it can be any size, not only powers of two.
+LOADING_T3X	:=	$(GFXBUILD)/loading.t3x
 
 #---------------------------------------------------------------------------------
-all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) $(TEXTURE_ATLAS) $(SINGLE_T3X)
+all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES) $(TEXTURE_ATLAS) $(SINGLE_T3X) $(LOADING_T3X)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 $(TEXTURE_ATLAS): $(TEXTURE_PNGS) $(TEXTURE_DIRS) | $(GFXBUILD)
 	@echo textures: $(notdir $(TEXTURE_PNGS))
 	@tex3ds --atlas -f rgba8888 -z auto -o $@ $(TEXTURE_PNGS)
 	@printf '%s\n' $(basename $(notdir $(TEXTURE_PNGS))) > $(GFXBUILD)/textures.txt
+
+$(LOADING_T3X): $(GRAPHICS)/loading.png | $(GFXBUILD)
+	@echo loading picture: $(notdir $<)
+	@tex3ds --atlas -f rgba8888 -z auto -o $@ $<
 
 $(GFXBUILD)/single/%.t3x: $(GRAPHICS)/textures/%.png
 	@mkdir -p $(GFXBUILD)/single
@@ -201,12 +221,32 @@ $(GFXBUILD)/single/%.t3x: $(GRAPHICS)/textures/%.png
 #---------------------------------------------------------------------------------
 # make cia: builds the .elf (and romfs graphics) first, then packages a .cia
 #---------------------------------------------------------------------------------
+# make cia (and make send) repack the .cia only when something in it changed: the program, the icon, the banner,
+# the RSF, a RomFS file or this Makefile. A fresh make checks it, because only after "all" has run does the .elf
+# carry its new date.
 cia: all
-	@bannertool makebanner -i $(BANNER_IMAGE) -a $(BANNER_AUDIO) -o $(BUILD)/banner.bnr
-	@bannertool makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION)" -p "$(APP_AUTHOR)" -i $(ICON) -o $(BUILD)/icon.smdh
+	@if $(MAKE) -q --no-print-directory $(OUTPUT).cia; then echo "$(TARGET).cia is up to date"; \
+	else $(MAKE) --no-print-directory $(OUTPUT).cia; fi
+
+$(OUTPUT).cia: $(OUTPUT).elf $(RSF) $(ICON) $(BANNER_IMAGE) $(BANNER_AUDIO) $(ROMFS_DEPS) $(BANNER3D_DEPS) Makefile
+	@if [ -f $(BANNER_3D) ] && [ -n "$(PYTHON)" ] && [ -f $(PYCGFX) ]; then \
+		"$(PYTHON)" $(BANNER3D_PY) $(BANNER_3D) $(BUILD)/banner.cgfx --preview meta/banner_preview.gif || exit 1; \
+		bannertool makebanner -ci $(BUILD)/banner.cgfx -a $(BANNER_AUDIO) -o $(BUILD)/banner.bnr || exit 1; \
+		bannertool makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION)" -p "$(APP_AUTHOR)" -i $(ICON) \
+			-f visible,allow3d,recordusage,extendedbanner -o $(BUILD)/icon.smdh || exit 1; \
+	else \
+		if [ -f $(BANNER_3D) ]; then echo "note: still banner (the moving one needs Python and tools/bin/pycgfx)"; fi; \
+		bannertool makebanner -i $(BANNER_IMAGE) -a $(BANNER_AUDIO) -o $(BUILD)/banner.bnr || exit 1; \
+		bannertool makesmdh -s "$(APP_TITLE)" -l "$(APP_DESCRIPTION)" -p "$(APP_AUTHOR)" -i $(ICON) \
+			-o $(BUILD)/icon.smdh || exit 1; \
+	fi
 	@makerom -f cia -o $(OUTPUT).cia -target t -exefslogo -elf $(OUTPUT).elf -rsf $(RSF) \
 		-icon $(BUILD)/icon.smdh -banner $(BUILD)/banner.bnr
 	@echo built ... $(TARGET).cia
+
+send: cia
+	@if [ -z "$(PYTHON)" ]; then echo "make send needs Python (see the workspace CLAUDE.md)"; exit 1; fi
+	@"$(PYTHON)" -I $(SEND_CIA) $(if $(IP),--ip $(IP)) $(OUTPUT).cia
 
 $(BUILD):
 	@mkdir -p $@

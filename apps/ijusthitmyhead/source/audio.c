@@ -72,6 +72,10 @@ static char       s_default[STEPS_LEN];
 static ndspWaveBuf s_stepWb[STEP_CHANS];
 static int        s_nextCh;
 static int        s_cue[3] = { -1, -1, -1 };   // CUE_BEEP, CUE_HUM_FLOWER, CUE_HUM_EYE: sound numbers
+// Each cue's own loudness (game.txt volume_beep, volume_hum_flower, volume_hum_eye), times volume_heart. The user
+// (2026-12-07): the beep was too loud on its peak, the flower right, the eye too quiet (its low chord is mostly
+// below what the 3DS speakers can play, so it needs much more than the flower).
+static float      s_cueVol[3] = { 0.12f, 0.3f, 0.65f };
 static ndspWaveBuf s_cueWb[2];
 
 // Footsteps for the current dream: per tile kind, the sounds to pick from.
@@ -415,13 +419,12 @@ static void play_step(const Dream* d, const Player* p, float loud)
 // replaces whatever that channel was playing.
 void audio_cue(int cue)
 {
-	static const float loud[3] = { 0.22f, 0.3f, 0.34f };   // quiet under everything else
 	if (!s_on || cue < 0 || cue > 2 || s_cue[cue] < 0 || s_volHeart <= 0.0f) return;
 	const Sound* snd = &s_snd[s_cue[cue]];
 	int slot = cue == CUE_BEEP ? 0 : 1, c = CUE_CH0 + slot;
 	ndspChnWaveBufClear(c);
 	float mix[12] = { 0 };
-	mix[0] = mix[1] = loud[cue] * s_volHeart;
+	mix[0] = mix[1] = s_cueVol[cue] * s_volHeart;
 	ndspChnSetInterp(c, NDSP_INTERP_LINEAR);
 	ndspChnSetRate(c, (float)snd->rate);
 	ndspChnSetFormat(c, snd->chans == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
@@ -444,6 +447,9 @@ static void volume_setting(const char* key, char* val)
 	else if (!strcmp(key, "volume_ambient")) s_volAmbient = f;
 	else if (!strcmp(key, "volume_steps")) s_volSteps = f;
 	else if (!strcmp(key, "volume_heart")) s_volHeart = f;
+	else if (!strcmp(key, "volume_beep")) s_cueVol[CUE_BEEP] = f;
+	else if (!strcmp(key, "volume_hum_flower")) s_cueVol[CUE_HUM_FLOWER] = f;
+	else if (!strcmp(key, "volume_hum_eye")) s_cueVol[CUE_HUM_EYE] = f;
 }
 
 void audio_init(void)

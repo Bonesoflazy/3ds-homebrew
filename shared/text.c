@@ -1,9 +1,9 @@
-// Small helpers for the game's commented text files (dreams, game.txt, wake.txt).
+// Small helpers for commented text files (see text.h). Shared by the apps in apps/.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "game.h"
+#include "text.h"
 
 char* text_read(const char* path)
 {
