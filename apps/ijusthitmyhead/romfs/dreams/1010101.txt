@@ -1,0 +1,47 @@
+# Binary???
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = Binary???
+sky    = 000000
+fog    = 4 14
+light  = FFFFFF
+facing = north
+mood   = 4 4
+ambient = dream_drone 0.8
+sky_picture = Binary_x2 8
+
+tile .  height 0  top Binary_x2  ceiling 2 Binary_x2  random_frames
+tile @  height 0  top Binary_x2  ceiling 2 Binary_x2  spawn
+tile #  height 2  top Binary_x2  fps 2.5  random_frames
+tile ,  height 200  top Binary_x2  fps 2.5  random_frames
+tile =  height 0  top Binary_x2  random_frames
+tile -  height 0  top Binary_x2  video 100_0079  size 1.75  bob 0.05  hover 0.25  fps 2.5  random_frames  caption_range 4
+caption - Street Home
+tile +  height 0  top Binary_x2  video 100_0136  size 1.7  bob 0.05  hover 0.25  fps 2.5  random_frames  caption_range 4
+caption + Room
+
+map:
+#########
+#.......#
+#.......#
+#.......#
+#...@...#
+#.#.#.#.#
+#.......#
+#.......#
+#.......#
+#.......#
+#.......#
+#.......############,,,,,,,,,,,,,,
+#.......#...........=============,
+#...................=============,
+#.......#...........=============,
+#...................=============,
+#.......#...........=============,
+#.......#...........=============,
+#.......#...........=============,
+#...................=============,
+#.......#...........=============,
+#...................=====-=+=====,
+####################,,,,,,,,,,,,,,
+end

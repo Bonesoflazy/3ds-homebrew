@@ -19,10 +19,19 @@
 		for (const f of Object.keys(ORIG)) {
 			const d = parseDream(f, ORIG[f], pics);
 			ok(`${f}: round-trip byte for byte`, serializeDream(d) === ORIG[f]);
-			ok(`${f}: no warnings (as on the 3DS)`, d.warnings.length === 0, JSON.stringify(d.warnings));
-			ok(`${f}: no problems in the editor`, checkDream(d).length === 0, JSON.stringify(checkDream(d)));
+			// (apart from ones the dream's "ignore" lines dismiss)
+			const ign = new Set(d.ignores.map(g => g.text)), live = d.warnings.filter(w => !ign.has(w.msg));
+			ok(`${f}: no warnings (as on the 3DS)`, live.length === 0, JSON.stringify(live));
+			// (A thing not placed yet is only a reminder: the user's dreams may have one while they're working on it.)
+			const open = checkDream(d).filter(p => !p.dismissed && !/isn't placed anywhere/.test(p.msg));
+			ok(`${f}: no problems in the editor`, !open.length, JSON.stringify(open));
 		}
 		ok('pictures loaded', S.pics.size === Object.keys(window.DM_FILES).filter(p => p.endsWith('.png')).length && S.pics.size > 0, S.pics.size);
+		// The user's real dreams (the tests use copies in tools/tests/fixtures): only that the editor reads them and
+		// writes them back exactly, whatever is in them, so editing one never changes lines it didn't touch.
+		const real = Object.entries(window.REAL_DREAMS || {});
+		const badReal = real.filter(([n, t]) => serializeDream(parseDream(n, t, new Set(S.pics.keys()))) !== t).map(([n]) => n);
+		ok(`your ${real.length} dreams read and write back exactly`, real.length > 0 && !badReal.length, badReal.join());
 		// CRLF + BOM files round-trip too.
 		{
 			const t = String.fromCharCode(0xFEFF) + ORIG.pier.replace(/\n/g, '\r\n');
@@ -52,6 +61,14 @@
 			const s = serializeDream(d), p = parseDream('garden', s, pics);
 			ok('rewriting every tile line re-parses to the same tiles', JSON.stringify(p.tiles.map(t => ({ ...t, line: 0, dirty: false, comment: t.comment.trim() }))) ===
 				JSON.stringify(d.tiles.map(t => ({ ...t, line: 0, dirty: false, comment: t.comment.trim() }))) && p.warnings.length === 0, diff(ORIG.garden, s).added.join(' | '));
+		}
+		{   // b3. an "ignore" line: read, kept byte for byte, and deleted when the warning is brought back
+			const text = ORIG.garden.replace('\nfacing = ', '\nignore no picture "nothing_here"   # dismissed in the Dream Maker\nfacing = ');
+			const d = parseDream('garden', text, pics);
+			ok('ignore line read without a warning', d.ignores.length === 1 && d.ignores[0].text === 'no picture "nothing_here"' && d.warnings.length === 0, JSON.stringify(d.ignores) + JSON.stringify(d.warnings));
+			ok('ignore line round-trips', serializeDream(d) === text);
+			d.deletedLines.push(d.ignores[0].line); d.ignores = [];
+			ok('bringing it back deletes the line', serializeDream(d) === ORIG.garden);
 		}
 		{   // c. setting edit with a comment
 			const d = parseDream('garden', ORIG.garden, pics);
@@ -289,7 +306,12 @@
 			ok('rename: new file written', 'romfs/dreams/pier_two.txt' in F && F['romfs/dreams/pier_two.txt'] === ORIG.pier);
 			ok('rename: old file removed', !('romfs/dreams/pier.txt' in F));
 			const rg = diff(ORIG.garden, g), rh = diff(ORIG.hallway, h);
-			ok('rename: garden link updated, one line', rg.added.length === 1 && rg.added[0].includes('link pier_two'), JSON.stringify(rg));
+			// Only the lines that led to the pier change, and only in that word (the garden may have several).
+			const toPier = ORIG.garden.split(/\r?\n/).filter(l => /^tile\s.*\blink\s+(\S+,)*pier(,|\s|$)/.test(l));
+			const gl = g.split(/\r?\n/), ol = ORIG.garden.split(/\r?\n/);
+			const changed = gl.map((l, i) => [ol[i], l]).filter(([a, b]) => a !== b);
+			ok('rename: garden links updated, only those lines', gl.length === ol.length && toPier.length > 0 && changed.length === toPier.length &&
+				changed.every(([a, b]) => b === a.replace(/\bpier\b(?!_)/, 'pier_two')), JSON.stringify(changed));
 			ok('rename: hallway link updated, one line', rh.added.length === 1 && rh.added[0].includes('link pier_two'), JSON.stringify(rh));
 			ok('rename: nothing else dirty', ![...S.dreams.values()].some(d => d.isNew || d.renamedFrom));
 		}

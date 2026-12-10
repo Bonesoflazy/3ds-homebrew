@@ -96,7 +96,21 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 .toolbar .grp + .grp { padding-left: 8px; border-left: 1px solid var(--line); }
 .toolbar button { padding: 2px 7px; }
 #mapWrap { flex: 1; overflow: auto; padding: 24px; position: relative; }
-#map { display: block; margin: auto; box-shadow: 0 0 0 1px var(--line); cursor: crosshair; }
+#mapStack { position: relative; width: fit-content; margin: auto; }
+#map { display: block; box-shadow: 0 0 0 1px var(--line); cursor: crosshair; }
+#mapTop { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* the 3DS view, under the map */
+#viewWrap { display: flex; gap: 14px; align-items: flex-start; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel); flex: none; }
+#viewBox { position: relative; flex: none; background: #000; }
+#view3d, #view3dText { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+#view3d:focus { outline: none; }
+#viewWrap.focus #viewBox { box-shadow: 0 0 0 2px var(--accent); }
+#view3dText { pointer-events: none; }
+#viewWrap { flex-wrap: wrap; }
+#viewSide { font-size: 12px; color: var(--dim); line-height: 1.45; flex: 1 1 200px; min-width: 200px; max-width: 320px; }
+#viewSide p { margin: 6px 0; }
+#viewSide b { color: var(--text); }
+#view3dInfo { color: var(--warn); min-height: 1.4em; }
 #graphWrap { flex: 1; position: relative; overflow: hidden; display: none; }
 #graph { position: absolute; inset: 0; }
 #graphHelp { position: absolute; left: 12px; bottom: 8px; color: var(--dim); font-size: 12px; line-height: 1.5; max-width: 560px; pointer-events: none; }
@@ -107,8 +121,27 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 #problems li { padding: 4px 6px; margin: 2px 0; border-left: 3px solid var(--warn); background: #2a2235; font-size: 12px; cursor: pointer; }
 #problems li.bad { border-color: var(--bad); }
 #problems li.ok { border-color: var(--good); cursor: default; }
-#help { color: var(--dim); font-size: 12px; line-height: 1.5; }
-#help b { color: var(--text); }
+#problems li.dismissedToggle { color: var(--dim); cursor: pointer; }
+#problems li.dismissed { border-color: var(--dim); color: var(--dim); }
+#problems button.dismiss { float: right; margin: -2px -2px 0 6px; padding: 0 5px; font-size: 11px; line-height: 16px; cursor: pointer; }
+#help, #modelHelp { color: var(--dim); font-size: 12px; line-height: 1.5; }
+#help b, #modelHelp b { color: var(--text); }
+/* the left panel's Tiles / Things switch */
+.switch { display: flex; gap: 2px; margin-bottom: 8px; }
+.switch button { flex: 1; }
+#thingList { display: flex; flex-direction: column; gap: 3px; max-height: 32vh; overflow-y: auto; padding-right: 4px; }
+/* the model maker */
+#modelWrap { flex: 1; flex-direction: column; min-height: 0; display: none; }
+#modelBox { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+#modelView, #modelText { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#modelView:focus { outline: none; }
+#modelText { pointer-events: none; }
+#modelTips { position: absolute; left: 10px; bottom: 8px; color: var(--dim); font-size: 12px; line-height: 1.5; pointer-events: none; max-width: 620px; }
+#boxList { display: flex; flex-direction: column; gap: 2px; max-height: 26vh; overflow-y: auto; padding-right: 4px; }
+#boxList canvas { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
+#modelProblems { list-style: none; padding: 0; margin: 0; }
+#modelProblems li { padding: 4px 6px; margin: 2px 0; border-left: 3px solid var(--warn); background: #2a2235; font-size: 12px; }
+#modelProblems li.ok { border-color: var(--good); }
 </style>
 </head>
 <body>
@@ -144,16 +177,37 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 
 <main>
 	<aside id="left">
-		<h2>Tiles <span class="hint">(click one, then paint)</span></h2>
-		<div id="palette"></div>
-		<div class="row"><button id="newTileBtn">+ New tile kind</button></div>
-		<div id="tileEditor"></div>
+		<div id="dreamLeft">
+			<div class="switch"><button id="modeTiles" class="on" title="Paint the map with tile kinds">Tiles</button>
+				<button id="modeThings" title="Things that stand, walk or fly anywhere, on top of the tiles">Things</button></div>
+			<div id="tilesPane">
+				<h2>Tiles <span class="hint">(click one, then paint)</span></h2>
+				<div id="palette"></div>
+				<div class="row"><button id="newTileBtn">+ New tile kind</button></div>
+				<div id="tileEditor"></div>
+			</div>
+			<div id="thingsPane" style="display:none">
+				<h2>Things <span class="hint">(click one, then click the map)</span></h2>
+				<div id="thingList"></div>
+				<div class="row"><button id="newThingBtn">+ New thing</button></div>
+				<div id="thingEditor"></div>
+			</div>
+		</div>
+		<div id="modelLeft" style="display:none">
+			<h2>Model</h2>
+			<div id="modelPick"></div>
+			<h2>Boxes <span class="hint" id="boxCount"></span></h2>
+			<div id="boxList"></div>
+			<div class="row"><button id="addBoxBtn" title="Add a box (on top of the selected one)">+ Add box</button></div>
+			<div id="boxEditor"></div>
+		</div>
 	</aside>
 
 	<section id="center">
 		<div class="tabs">
 			<button id="tabMap" class="on">Map</button>
 			<button id="tabGraph">Where dreams lead</button>
+			<button id="tabModels" title="Make 3D models out of boxes, for things">Models</button>
 		</div>
 		<div id="mapTools">
 			<div class="toolbar">
@@ -163,6 +217,7 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 					<button data-tool="fill" title="Flood-fill an area of the same tile (F)">Fill</button>
 					<button data-tool="pick" title="Pick up the tile under the cursor (I, or right-click with any tool)">Pick</button>
 				</div>
+				<div class="grp"><button id="viewBtn" title="See this dream the way the 3DS shows it, and walk around in it">3DS view</button></div>
 				<div class="grp">
 					<button id="zoomOut" title="Zoom out (-)">-</button>
 					<span id="zoomLabel"></span>
@@ -171,6 +226,7 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 				<div class="grp">
 					<label title="The wall picture along edges where the game shows a wall"><input type="checkbox" data-layer="sides" checked> walls</label>
 					<label><input type="checkbox" data-layer="objects" checked> objects</label>
+					<label title="Things placed on the map, and how they move"><input type="checkbox" data-layer="things" checked> things</label>
 					<label><input type="checkbox" data-layer="roofs" checked> roofs</label>
 					<label title="Lamp light, in dreams with a darkness setting (every glowing tile lit)"><input type="checkbox" data-layer="light" checked> light</label>
 					<label><input type="checkbox" data-layer="letters"> letters</label>
@@ -190,17 +246,68 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 				</div>
 			</div>
 		</div>
-		<div id="mapWrap"><canvas id="map"></canvas></div>
+		<div id="mapWrap"><div id="mapStack"><canvas id="map"></canvas><canvas id="mapTop"></canvas></div></div>
+		<div id="viewWrap" style="display:none">
+			<div id="viewBox"><canvas id="view3d" tabindex="0"></canvas><canvas id="view3dText"></canvas></div>
+			<div id="viewSide">
+				<div class="grp"><button data-vscale="1">1x</button><button data-vscale="2">2x</button>
+					<button id="viewStart" title="Back to where a night starts in this dream">Start again</button></div>
+				<p>Click the picture to walk: <b>W S</b> or <b>&uarr; &darr;</b> walk, <b>A D</b> or <b>&larr; &rarr;</b> turn,
+				<b>Q E</b> sidestep, <b>R F</b> look up / down (X / B on the 3DS), <b>Shift</b> runs (A on the 3DS). <b>Alt+click</b> the map to stand there.</p>
+				<p>Drawn the way the 3DS draws it, and it follows your edits. Touching a way out only says where it leads.</p>
+				<p id="view3dInfo"></p>
+			</div>
+		</div>
+		<div id="modelWrap">
+			<div class="toolbar">
+				<div class="grp">
+					<button data-mtool="move" class="on" title="Drag the arrows to move the box (G)">Move</button>
+					<button data-mtool="size" title="Drag the arrows to make the box bigger or smaller on that side (S)">Resize</button>
+					<button data-mtool="rotate" title="Drag the rings to turn the box: 15 degrees at a time, Shift for 1 (R)">Rotate</button>
+					<button data-mtool="paint" title="Click faces to paint them with a picture (P)">Paint</button>
+				</div>
+				<div class="grp" id="paintRow" style="display:none">with <span id="paintPick"></span></div>
+				<div class="grp">snap <select id="snapPick" title="How far the arrows and arrow keys move a box">
+					<option value="4">4</option><option value="2">2</option><option value="1" selected>1</option><option value="0.5">0.5</option><option value="0.25">0.25</option></select></div>
+				<div class="grp"><button id="camFront">Front</button><button id="camSide">Side</button><button id="camTop">Top</button><button id="camReset">Reset</button>
+					<label><input type="checkbox" id="spinBox"> spin</label></div>
+			</div>
+			<div id="modelBox">
+				<canvas id="modelView" tabindex="0"></canvas><canvas id="modelText"></canvas>
+				<div id="modelTips"><b>Look around:</b> drag empty space or right-drag; Shift+drag or middle-drag slides; the wheel zooms.
+					<b>Click</b> a box to pick it. <b>Move / Resize:</b> drag its arrows (red x east, green y up, blue z south).
+					<b>Rotate:</b> drag a ring round (15&deg; steps, hold Shift for 1&deg;).
+					<b>Paint:</b> click a face; Shift+click paints the whole box, Ctrl+click clears a face, Alt+click picks its picture up.
+					<b>Keys:</b> arrows and PageUp/PageDown move the box, Delete removes it, Ctrl+D copies it, F looks at it, G / S / R / P pick Move / Resize / Rotate / Paint.</div>
+			</div>
+		</div>
 		<div id="graphWrap">
 			<canvas id="graph"></canvas>
 			<div id="graphHelp">Each box is a dream; an arrow means touching something there takes you to the other dream
 				(the label says what). Dashed arrows go to <i>any other dream</i>, picked at random; dotted gold ones wake you up (the night ends). <b>☾</b> marks where night 1
-				begins; later nights begin there too if game.txt says <code>night_start = first_dream</code>, else in a dream picked by your mood. Drag boxes to arrange them; click one to open it, or
+				begins; later nights begin there too if game.txt says <code>night_start = first_dream</code>, else in a dream picked by your mood. Drag boxes to arrange them, drag with the middle button to move around; click one to open it, or
 				click an arrow's label to edit that tile.</div>
 		</div>
 	</section>
 
 	<aside id="right">
+		<div id="modelRight" style="display:none">
+			<h2>This model</h2>
+			<div id="modelInfo"></div>
+			<h2>Problems</h2>
+			<ul id="modelProblems"></ul>
+			<h2>How to</h2>
+			<div id="modelHelp">
+				<b>Models</b> are made of boxes, like Blockbench, in the old blocky style: each face shows one of the game's
+				pictures (16x16 textures fit one tile-sixteenth per pixel). A box 16 big is one tile.<br>
+				<b>Use one:</b> on the Map, switch the left panel to <i>Things</i>, make a thing, set <i>Looks</i> to
+				<i>a 3D model</i>, and click the map to put it there. Its size, how it moves and where it leads are set there.<br>
+				<b>Front:</b> the north side (the yellow N) is its front: a thing that turns toward where it goes leads with it.<br>
+				<b>Save</b> writes <code>romfs\models\&lt;name&gt;.txt</code>; rebuild to see it on the 3DS. The 3DS view shows it
+				right away.
+			</div>
+		</div>
+		<div id="dreamRight">
 		<h2>This dream</h2>
 		<div id="settings"></div>
 		<h2>Problems</h2>
@@ -216,12 +323,19 @@ footer { height: 24px; line-height: 24px; padding: 0 10px; background: var(--pan
 			touching its object, or stepping on it) takes you there.<br>
 			<b>Pictures</b> are the PNGs in <code>gfx\textures</code> (walls, floors) and <code>gfx\objects</code> (things
 			that stand up). Add a PNG there, rebuild, and reopen this page to use it.<br>
+			<b>Things</b> (the left panel's <i>Things</i> switch) stand, walk, wander, follow you or fly anywhere on the map,
+			on top of the tiles: make one, then click the map to put copies there. A thing is a picture or a 3D model
+			(the <i>Models</i> tab).<br>
 			<b>Try it:</b> Save, double-click <code>build_cia.bat</code>, and copy <code>ijusthitmyhead.cia</code> to your 3DS.
+		</div>
 		</div>
 	</aside>
 </main>
 <footer id="status">Open the app folder to begin.</footer>
 <div id="picker"></div>
+<script src="models.js"></script>
+<script src="dream_view.js"></script>
+<script src="model_maker.js"></script>
 <script src="dream_maker.js"></script>
 </body>
 </html>

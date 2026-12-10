@@ -1,0 +1,31 @@
+# ======================================================================================
+#  FOOTSTEPS: which sounds play when you walk on a floor.
+#
+#  picture = sound, sound, sound
+#    picture: a floor's top picture (a PNG name from gfx/textures, without .png).
+#    sound:   a sound in romfs/audio/steps/ (.ogg or .wav, written without the ending).
+#             With several, one is picked at random each step (never the same twice
+#             running), and each plays at a slightly different pitch, so walking
+#             doesn't sound like a machine.
+#  default = the sounds for floors not listed here (none = silent).
+#
+#  A tile kind can choose its own instead, with the word "steps" on its tile line in a
+#  dream (steps wood1,wood2 or steps none); that wins over this file.
+#  Running is louder than walking, and landing after a drop plays one step loud.
+#  How loud all footsteps are: volume_steps in game.txt.
+#
+#  The sounds here were made by tools/make_sounds.ps1. Add your own: an Ogg Vorbis file or
+#  a 16-bit WAV (mono or stereo, any sample rate), or use "Add a sound..." in the Dream
+#  Maker, which converts mp3, ogg, wav and more. Keep footsteps short (under half a second).
+# ======================================================================================
+
+grass   = grass1, grass2, grass3
+hedge   = grass1, grass2, grass3
+stone   = stone1, stone2, stone3
+brick   = stone1, stone2, stone3
+checker = stone1, stone2, stone3
+boards  = wood1, wood2, wood3
+door    = wood1, wood2, wood3
+water   = water1, water2, water3
+plaster = soft1, soft2, soft3
+default = soft1, soft2, soft3

@@ -1,0 +1,33 @@
+# Test_These_Go
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = Test_These_Go
+sky    = 3A2550
+fog    = 4 14
+light  = FFFFFF
+facing = south
+mood   = 0 0
+
+tile .  height 0  top grass
+tile @  height 0  top grass  spawn
+tile #  height 2  top brick
+tile ,  height 2  top Binary_x2  random_frames  link 1010101
+tile =  height 2  top whiteTeal  link Transitional1
+tile -  height 1  top NeonGreenGrass  object tree  link Orchard
+
+map:
+#########
+#@......#
+#......,#
+#.......#
+#......=#
+#.......#
+#......-#
+#.......#
+#.......#
+#.......#
+#.......#
+#.......#
+#.......#
+#########
+end

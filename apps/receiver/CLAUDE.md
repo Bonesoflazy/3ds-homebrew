@@ -10,7 +10,7 @@ Menu themselves.
 1. Install `receiver.cia` once by hand (FBI). It's "CIA Receiver" on the HOME Menu.
 2. Open it on the 3DS. The top screen shows its address and port 5055, the bottom screen what it installed this session.
 3. On the PC, in any app's folder: `make send` (builds the `.cia`, then runs the workspace's `tools/send_cia.py`).
-   Or drop `.cia` files on `tools\send_cia.bat`. It keeps waiting for more; START goes back to the HOME Menu.
+   Or double-click `send.bat` in the app's folder (the same thing), or drop `.cia` files on `tools\send_cia.bat`. It keeps waiting for more; START goes back to the HOME Menu.
    HOME is blocked while a file is coming in (leaving would cut the connection mid-install).
 It can update itself too (`make send` here): like FBI it doesn't delete its own running copy first; the bottom
 screen then says "restart me".

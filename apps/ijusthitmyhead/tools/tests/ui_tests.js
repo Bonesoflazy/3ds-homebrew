@@ -175,6 +175,19 @@
 		const lab = S.graphHits.labels.find(l => l.from === 'garden' && l.ch === 'T');
 		mouse($('graph'), 'mousedown', gr.left + lab.x + 5, gr.top + lab.y + 5); mouse($('graph'), 'mouseup', 0, 0);
 		ok('clicking an arrow label opens that tile', S.cur.file === 'garden' && S.sel === 'T' && S.view === 'map');
+		// Middle-drag moves the whole graph; a click then finds the box where it was drawn.
+		$('tabGraph').click();
+		await sleep(50);
+		const before = { ...S.gpan };
+		mouse($('graph'), 'mousedown', gr.left + 30, gr.top + 30, 1); mouse($('graph'), 'mousemove', gr.left + 110, gr.top + 70, 1);
+		mouse($('graph'), 'mouseup', gr.left + 110, gr.top + 70, 1);
+		ok('middle-drag moves the links page', S.gpan.x === before.x + 80 && S.gpan.y === before.y + 40 && S.view === 'graph');
+		const pier2 = S.graphHits.nodes.find(n => n.id === 'pier');
+		mouse($('graph'), 'mousedown', gr.left + pier2.x + S.gpan.x, gr.top + pier2.y + S.gpan.y);
+		mouse($('graph'), 'mouseup', gr.left + pier2.x + S.gpan.x, gr.top + pier2.y + S.gpan.y);
+		ok('after moving it, clicking a dream still opens it', S.cur.file === 'pier' && S.view === 'map');
+		S.gpan = before; localStorage.setItem('ijhh-dm-graph-pan', JSON.stringify(before));
+		DM.openDream('garden'); S.sel = S.brush = 'T';
 
 		// Adding a picture from the PC: the name is cleaned up, the PNG is copied in, and the tile can use it at once.
 		const pc = document.createElement('canvas');
@@ -233,6 +246,34 @@
 		await sleep(300);
 		ok('Ctrl+S while typing keeps the typed caption', /\ncaption c sit down\n/.test(window.DM_FILES['romfs/dreams/hallway.txt'] || ''),
 			(window.DM_FILES['romfs/dreams/hallway.txt'] || '').split('\n').filter(l => l.startsWith('caption')).join() || 'no caption line');
+
+		// Dismissing a yellow problem: an "ignore" line in the dream, undoable, and it can be brought back.
+		DM.openDream('pier');
+		const pierText = serializeDream(S.cur);
+		for (const t of S.cur.tiles.filter(t => !t.spawn).slice(0, 2)) { t.spawn = true; t.dirty = true; }
+		DM.refreshAll();
+		const twoSpawns = 'Several tile kinds say "you arrive here"';
+		const dismissBtn = [...document.querySelectorAll('#problems li')].find(li => li.textContent.includes(twoSpawns)).querySelector('button.dismiss');
+		ok('a yellow problem has a dismiss button', !!dismissBtn);
+		const redHasNone = [...document.querySelectorAll('#problems li.bad')].every(li => !li.querySelector('button'));
+		ok('red problems have none', redHasNone);
+		dismissBtn.click();
+		const pierNow = serializeDream(S.cur);
+		ok('dismissing hides it and counts it', !$('problems').textContent.includes(twoSpawns) && $('problems').textContent.includes('1 dismissed'), $('problems').textContent);
+		ok('it is saved as an ignore line', /\nignore Several tile kinds say "you arrive here"; only the last one, '.', counts\n/.test(pierNow),
+			pierNow.split('\n').filter(l => l.startsWith('ignore')).join() || 'no ignore line');
+		const reread = DM.checkDream(DM.parseDream('pier', pierNow, null));
+		ok('the ignore line reads back as dismissed', reread.some(p => p.msg.includes(twoSpawns) && p.dismissed), JSON.stringify(reread));
+		ok('it doesn\'t count in the dream list', !$('dreamSelect').selectedOptions[0].textContent.includes('problem'), $('dreamSelect').selectedOptions[0].textContent);
+		$('undoBtn').click();
+		ok('undo brings it back', $('problems').textContent.includes(twoSpawns) && !/\nignore /.test(serializeDream(S.cur)));
+		$('redoBtn').click();
+		[...document.querySelectorAll('#problems li')].find(li => li.textContent.includes('1 dismissed')).click();
+		const back = [...document.querySelectorAll('#problems li.dismissed')].find(li => li.textContent.includes(twoSpawns));
+		ok('"show them" lists the dismissed ones', !!back);
+		back.querySelector('button.dismiss').click();
+		ok('bringing it back removes the ignore line', $('problems').textContent.includes(twoSpawns) && !/\nignore /.test(serializeDream(S.cur)));
+		ok('pier otherwise unchanged by the test so far', serializeDream(DM.parseDream('pier', pierText, null)) === pierText);
 	} catch (e) {
 		out.push('ERROR ' + e.stack);
 	}

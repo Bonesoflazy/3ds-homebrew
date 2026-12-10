@@ -16,9 +16,9 @@ photo_paper = F2E8D8    # the paper around the photograph on the wake-up screen
 
 # ---- words -------------------------------------------------------------------------------------
 bpm        = bpm
-controls   = L/R sidestep   B run   SELECT map/chart   START quit
+controls   = L/R step   A run   X/B look   SELECT map   START menu
 wake_title = Your chart
-wake_keys  = A: sleep again      START: quit
+wake_keys  = A: sleep again      START: menu
 
 # The mood chart's four labels. Each night picks one word from each list (commas between them, up to 8,
 # each up to 23 letters), so the chart reads a little differently every time you sleep.
@@ -35,6 +35,11 @@ eye    = on      # an eye in the bottom-left corner that looks the way you face 
 halo   = on      # a halo floating over the heart
 glyphs = on      # when something startles you, the heart monitor draws an eye or a flower instead of a beat
 photo  = on      # the wake-up screen shows your last view as a faded photograph
+map_fog = on     # the minimap (SELECT) shows only what the fog lets you see from where you stand, fading out
+                 # at its edge like the fog does (off = the whole dream)
+readout = fps    # the bottom-right corner: fps (frames a second), ms (GPU and CPU time a frame), timings
+                 # (ms, plus the CPU time split up: game = walking, things, heart, sound; top = drawing the
+                 # world; bottom = this screen, whose own parts take the controls line's place) or off
 
 # ---- falling asleep (the end of a night) ------------------------------------------------------
 # A while before the end the top screen darkens around its edges and the colour starts to drain;
@@ -51,6 +56,8 @@ blur          = on       # the world blurs while the eyelids close (also needs p
 shake_seconds = 3        # the world shakes for this long before the end...
 shake         = 1        # ...this hard at the very end (0 = no shake, up to 2)
 timer_numbers = off      # on = also show the minutes left as numbers, next to the eye
+show_warnings = off      # on = problems in a dream file show in yellow on the bottom screen (for making dreams);
+                         # off = never (the Dream Maker lists them anyway)
 
 # ---- chat boxes ---------------------------------------------------------------------------------
 # A box at the bottom of the top screen with words that type out, page by page, when you talk to

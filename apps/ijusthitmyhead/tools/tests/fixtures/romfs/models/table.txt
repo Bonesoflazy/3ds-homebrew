@@ -1,0 +1,19 @@
+# A small wooden table: an example box model. A dream uses it with "thing NAME  model table"
+# (see garden.txt's THINGS). The Dream Maker's Models tab edits these files.
+#
+# One box per line:
+#   box X Y Z  W H D  [rotate RX RY RZ]  [pivot PX PY PZ]  [tint RRGGBB]  [faces...]
+#   X Y Z is the box's north-west bottom corner and W H D its size, in sixteenths of a
+#   tile (16 = one tile; a 16x16 texture shows one pixel per sixteenth): x east, y up,
+#   z south. The model stands on 0 0 0 (the middle of its tile) and its front faces north.
+#   rotate: degrees about x, then y, then z, around the pivot (default: the box's middle).
+#   tint: multiplies its colours (FFFFFF = as painted).
+#   Faces: "all PIC" for every side, then any of top, bottom, north, south, east, west
+#   followed by a picture, or "none" to leave that side open. Each face shows a whole
+#   picture (a sprite sheet: its first frame).
+#   Up to 64 boxes a model, 16 models a dream. A "#" starts a comment.
+box -8 10 -8  16 2 16  all boards  top stone
+box -7 0 -7    2 10 2    all boards
+box 5 0 -7     2 10 2    all boards
+box -7 0 5     2 10 2    all boards
+box 5 0 5      2 10 2    all boards

@@ -1,0 +1,60 @@
+# Why come here again
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = \\\why come here again///
+sky    = 000000
+fog    = 99 100
+light  = FFFFFF
+facing = north
+mood   = -10 -1.5
+music  = bells_toll_for_cave_crawlers2
+ignore tile '~' ceiling 2.75 is too low: a ceiling goes at least 0.5 above the tile's own height (2.75)
+ignore tile ',' ceiling 2 is too low: a ceiling goes at least 0.5 above the tile's own height (4.5)
+
+tile .  height 0  top checker  side stone  ceiling 2 checker  scroll 0.7 1.7
+tile @  height 0  top checker  ceiling 2 plaster  scroll 0.3 3  spawn
+tile #  height 2  top brick
+tile ,  height 4.5  top checker  side stone  ceiling 2 checker  scroll 0.7 1.7
+tile =  height 0  top checker  side stone  ceiling 2 checker  scroll 0.7 1.7  object stranger_x4  size 0.5
+tile -  height -6  top water  side stone  ceiling 2 checker  scroll 2.25 2.65  link BrickFlowerTeeth
+tile +  height 0.25  top boards  side stone  scroll 0 0
+tile *  height 0.5  top boards  side stone  scroll 0 0
+tile :  height 0.75  top boards  side stone  scroll 0 0
+tile ;  height 0.75  top stone  ceiling 2.75 stone  scroll 0 0
+tile ~  height 2.75  top stone  ceiling 2.75 stone  scroll 0 0
+tile a  height 0  top clouds  scroll 0 0
+tile b  height 0.75  top stone  ceiling 2.75 stone  scroll 0 0  object EvilEye  ghost  shy 3
+tile c  height -6  top water  side stone  ceiling 2 checker  scroll 2.25 2.65  object teeth  size 8  link Wobbly1
+tile d  height 14  top stone  scroll 2.1 -1.55  glow 15  link Stone1
+chat = I warned you, these places are dangerous. | Not for us to tamper with. | Not for us to visit. | Not for us to study. | I don't even know the way out this time, | find it yourself.
+
+map:
+,,,,,#########,,,,,       c
+,....#.......#...., b          b
+,.#..#.......#.#..,   ::              b
+,.#.##.......#.#..,  :::  b
+,.#..#...@...####.,  :::
+,.####.#######....,  :::::
+,.#=.............., ::c:c:           b
+,.#..............., ::c:::
+,...#............., ::::::    b
+,..#...#..........,  :::::
+,.#...........#...,  :::::
+,.#...............,  :::c::~;~;;~;;;~;;;;~;
+,.#...............,,,:c::::;;;;;;;;;;;;;b;;
+,.#.##....#.......+*::c::::;b;;;;;;;;;;;;;;
+,...##....#.......,,,::::::~;~;;~;;;~;;;;~;
+,.#.#.....#.......,  ::::: ;;;;;;;;;;;;;;;;
+,.#.#.....#####..., :::::: ;;;b;;;;;;;;;b;;
+,.#.#.###.#....#.., :::::: ;;;;;;;;;;;;;;;;
+,.#...###.#....#.., ::c::: ~;~;;~c;;~;;;;~;
+,.#............#.., :::::: ;;;;;;;;;;;;;;;;
+,.#.#....#.....#.., ::c::  ;;;;;;;;;;;;;;;;
+,.#......#.....#..,  :::   ;;;;;;;;;;b;;;b;
+,.#......#.....#..,   ::   ;;;;;;;dd;;;;;;;
+,.#.####.#........,    ::  ;;b;;;;dd;;;;;;;
+,.#....######.....,,,,     ~ ~  ~   ~    ~
+,####....#.....#...--, b c
+,..................--,        b   b   b
+,,,,,,,,,,,,,,,,,,,,,,    a
+end

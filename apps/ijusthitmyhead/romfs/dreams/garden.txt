@@ -22,6 +22,11 @@
 #   darkness = how dark it gets away from glowing tiles, 0 to 1 (0 = no lamp lighting,
 #            1 = black). Lamps light it back up, like torches in Minecraft (see glow).
 #   lamp_colour = the colour of lamp light (FFFFFF = white, the default)
+#   The dream's colours (everything: pictures, sky, fog, lamps, models, clips on things):
+#   contrast   = 0 to 3: 1 = as painted, more = harsher, less = flatter (0.9 or 1.1 already shows)
+#   saturation = 0 to 3: 1 = as painted, 0 = grey, 2 = loud
+#   hue        = -360 to 360: every colour turned this many degrees (15 = a faint wrongness)
+#   invert     = 0 to 1: leaning toward a negative (0.05 = barely, 1 = a full negative)
 #   music  = SONG VOLUME: a song from romfs/audio/music/ (an .ogg or .wav; its name, no ending),
 #            looping while you're here; volume 0 to 1 (default 1). If the next dream has
 #            the same song it keeps playing; a different one fades over. none = silence.
@@ -50,10 +55,19 @@
 #              under, so it must be at least 0.5 above the tile's own height. Put it
 #              on the floor tiles inside, not on the walls; neighbours with the same
 #              H join into one roof. You can't stand on it, and it has no thickness.
+#              With the same picture as the top, it moves with it (frames, a sprite
+#              sheet, scroll, random_frames); any other picture stays still.
 #     object PICTURE      a picture standing in the middle of the tile, always turned
 #              to face you (a PNG from gfx/objects/). 32 pixels = one tile.
+#     video CLIP   a video clip playing in the middle of the tile, turned to face you like
+#              an object (romfs/video/CLIP.ijv, made with tools/make_video.bat), 1 tile wide,
+#              as tall as the clip's shape; shown at full light, like a screen. With an
+#              object too, the clip takes its place. At most 4 different clips a dream.
 #     size S   makes the object S times its natural size (0.5 = half)
 #     ghost    you can walk through the object (otherwise it's solid)
+#     walk_through   the tile looks as it is, but you (and things) walk through
+#              it, at the lowest floor next to it: a fake wall. If it leads
+#              somewhere, walking into it takes you there.
 #     link a,b,c   touching this tile sends you to one of these dreams, picked at
 #              random (file names without .txt, no spaces). "any" = any other dream.
 #              "wake" = you jolt awake and the night ends (like falling out of a
@@ -68,9 +82,19 @@
 #   Moving pictures (they move the top texture, and the sides if side is the same):
 #     frames a,b,c   the top texture takes turns with these pictures (same size as it)
 #     fps N    how many pictures a second for frames and object_frames (default 4)
+#     random_frames   the tile's pictures (frames, a sprite sheet, object_frames) change
+#              in a random order instead of in turn, each cell picking its own, so a
+#              room of them shows all sorts at once; the same one can come twice
 #     scroll X Y   the top texture slides X tiles a second to the right (east on a
 #              floor) and Y down (south on a floor). Its sides must be 8, 16, 32...
 #              pixels, and it must be from gfx/textures/. Not together with frames.
+#   Sprite sheets: a picture whose name ends in _x and a number (like candle_x4.png)
+#              holds that many frames side by side, all the same width (2 to 16).
+#              Wherever it's used (top, side, object, sky_picture) it plays them by
+#              itself at fps (a sky picture at 4 a second); in a frames list it adds
+#              all of them (16 pictures at most). It's sized by one frame. A top sheet
+#              can scroll too: it slides and plays its frames (each frame's sides must
+#              be 8, 16, 32... pixels; leave out a frames list, scroll drops it).
 #   Strange objects (for a tile with an object):
 #     object_frames a,b,c   the object takes turns with these pictures
 #     bob A    floats up and down by A tiles
@@ -98,6 +122,11 @@
 #              its frames, it only gives light while one is showing: a lamp flickering
 #              to lamp_dim flickers its light, and something turning into a lamp lights up.
 #
+# IGNORE: a warning you've decided is fine (the Dream Maker's dismiss button writes these).
+#   ignore the warning's words      (without the "line N:" in front)
+#   The Dream Maker stops listing it, and the game drops it. (The game only shows warnings
+#   at all with show_warnings = on in ui.txt.)
+#
 # CAPTIONS: words floating in the air above every tile of one kind.
 #   caption <char> the words      (up to 47 letters; one caption per tile kind)
 #   They float a tile above the floor, or just above the object, and fade with the fog.
@@ -114,6 +143,35 @@
 #     chat_auto        it opens by itself the first time you come that close (each visit)
 #   A tile can have a caption and a chat box both. Colours and speed are in ui.txt.
 #
+# THINGS: pictures or 3D models that stand, walk, wander, follow you or fly anywhere in the
+# dream, on top of the tiles (they don't use up tile kinds). Define one, then place copies:
+#   thing NAME  picture PIC  [words...]      or      thing NAME  model MODEL  [words...]
+#   or      thing NAME  video CLIP  [words...]   (a clip playing on it, 1 tile wide; see video above)
+#   place NAME  X Z  [TURN]
+#   NAME: letters, numbers, - and _. X Z in tiles from the map's top-left corner (5.5 9.5 is
+#   the middle of column 5, row 9; fractions are fine). TURN: degrees, 0 = facing north.
+#   A picture is sized like an object (32 pixels = 1 tile; a sprite sheet plays its frames).
+#   A model is romfs/models/MODEL.txt (boxes; make them in the Dream Maker's Models tab).
+#   Words for a thing:
+#     size S           bigger or smaller (default 1)
+#     ghost            you walk through it
+#     face             it turns toward where it's going (paint pictures facing right)
+#     link a,b         touching it takes you there, like a tile's link (wake works too)
+#     move still | pace X Z | wander R | follow R | flee R | fly X Z | circle R
+#                      pace: walks X tiles east and Z south and back, over and over
+#                      wander: drifts about within R tiles of where it was put
+#                      follow: comes to you once you're within R tiles, goes home after
+#                      flee: backs away once you're within R tiles, comes back after
+#                      fly: crosses the whole dream in that direction and comes round again
+#                      circle: goes round and round where it was put, R tiles out
+#     speed V          tiles a second (default 1; you walk 2.2)
+#     hover H, bob A, pulse A, shy D, fps N   as for objects (see "Strange objects" above)
+#     spin DEG         turns DEG degrees a second
+#     random_frames    a sprite sheet's frames in a random order
+#   Walkers keep to floors they can step onto (0.4 up or down), like you; fliers go anywhere.
+#   Up to 32 things and 64 placed copies a dream.
+#
+
 #   Textures and pictures are PNG names (without ".png") from gfx/textures/ and
 #   gfx/objects/; a new PNG there is usable after the next build.
 #   A space in the map is nothing at all: a bottomless gap you can't walk into.
@@ -133,6 +191,8 @@ facing = north
 mood   = 6 2          # calm, a little bright
 music  = lullaby 0.5
 ambient = night_garden 0.3
+ignore Thing "thing1" isn't placed anywhere (pick it under Things, then click the map)
+ignore Thing "thing2" isn't placed anywhere (pick it under Things, then click the map)
 
 tile .  height 0     top grass
 tile @  height 0  top grass  spawn  start
@@ -146,7 +206,7 @@ caption e Please...
 tile 1  height 0.25  top stone                  # steps up to the pavilion
 tile 2  height 0.5   top stone
 tile P  height 0.75  top boards  side stone  ceiling 2.75 plaster
-tile S  height 0.75  top boards  side stone  ceiling 2.75 plaster  object stranger  size 0.5  link pier  caption_range 5
+tile S  height 0.75  top boards  side stone  ceiling 2.75 plaster  object stranger_x4  size 0.5  link pier  caption_range 5
 caption S You seem to like visiting here quite often...
 tile |  height 2.75  top stone   side plaster   # pavilion pillars
 tile T  height 6  top stone  side brick  link BrickFlowerTeeth # the tower in the hedge garden
@@ -155,6 +215,21 @@ tile Y  height 0     top grass   object tree    size 1.5
 tile f  height 0     top grass   object flower  size 0.6  ghost
 tile c  height 0     top grass   object chair   size 0.6
 tile =  height -0.4  top water  object teeth  size 0.6  link BrickFlowerTeeth
+tile -  height 0  top grass  object flower  size 0.6  ghost  link Wobbly1
+tile +  height 0.75  top boards  side stone  ceiling 2.75 plaster  object stranger_x4  size 0.5  link pier  caption_range 5
+tile *  height 2.5  top stone  side brick  walk_through  link Test_These_Go
+caption + You seem to like visiting here quite often...
+
+thing thing1  picture stranger_x4  size 0.55
+thing thing2  model table  move follow 24  speed 0.3
+thing thing3  model Bird  face  move circle 1.5  speed 1.55  hover -0.25  bob 0.1
+thing thing4  model Bird  size 0.95  face  move fly 8 3.5  speed 2.8  hover 1  bob 0.1
+place thing3  7 10.5
+place thing4  11.5 6.5
+place thing4  5 1.5
+place thing4  3 15
+place thing4  14.5 13.5
+place thing4  23 4
 
 map:
 ##########################
@@ -176,5 +251,14 @@ map:
 #..hh.hh...,..........##.#
 #..h...h..l,...f......#f.#
 #..h.@.h...,.............#
-##########################
+##*#######################
+  .
+  .
+  .
+  .
+  .
+  .
+  .
+  .
+  *
 end

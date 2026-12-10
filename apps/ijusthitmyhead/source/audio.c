@@ -435,6 +435,43 @@ void audio_cue(int cue)
 	ndspChnWaveBufAdd(c, &s_cueWb[slot]);
 }
 
+// ---- a clip's sound -------------------------------------------------------------------------------------------
+// The video clips' sounds (romfs/audio/video/NAME.ogg, made by tools/make_video.bat) play on channel 10, at the
+// music volume; a new one (or NULL) stops the one before.
+#define CLIP_CH 10
+static ndspWaveBuf s_clipWb;
+
+void audio_clip(const char* name)
+{
+	if (!s_on) return;
+	ndspChnWaveBufClear(CLIP_CH);
+	if (!name || s_volMusic <= 0.0f) return;
+	int i = sound_get("video", name);
+	if (i < 0) return;
+	const Sound* snd = &s_snd[i];
+	float mix[12] = { 0 };
+	mix[0] = mix[1] = 0.8f * s_volMusic;
+	ndspChnSetInterp(CLIP_CH, NDSP_INTERP_LINEAR);
+	ndspChnSetRate(CLIP_CH, (float)snd->rate);
+	ndspChnSetFormat(CLIP_CH, snd->chans == 2 ? NDSP_FORMAT_STEREO_PCM16 : NDSP_FORMAT_MONO_PCM16);
+	ndspChnSetMix(CLIP_CH, mix);
+	memset(&s_clipWb, 0, sizeof(s_clipWb));
+	s_clipWb.data_vaddr = snd->data;
+	s_clipWb.nsamples = snd->frames;
+	ndspChnWaveBufAdd(CLIP_CH, &s_clipWb);
+}
+
+// The Settings page's volumes (game.txt's are the defaults).
+void audio_get_volumes(float* music, float* ambient, float* steps, float* heart)
+{
+	*music = s_volMusic; *ambient = s_volAmbient; *steps = s_volSteps; *heart = s_volHeart;
+}
+
+void audio_set_volumes(float music, float ambient, float steps, float heart)
+{
+	s_volMusic = music; s_volAmbient = ambient; s_volSteps = steps; s_volHeart = heart;
+}
+
 // ---- the game's side ------------------------------------------------------------------------------------------
 
 static void volume_setting(const char* key, char* val)
@@ -548,6 +585,7 @@ void audio_exit(void)
 	for (int i = 0; i < STREAMS; i++) stream_close(i);
 	for (int i = 0; i < STEP_CHANS; i++) ndspChnWaveBufClear(STEP_CH0 + i);
 	for (int i = 0; i < 2; i++) ndspChnWaveBufClear(CUE_CH0 + i);
+	ndspChnWaveBufClear(CLIP_CH);
 	ndspExit();
 	for (int i = 0; i < STREAMS; i++) linearFree(s_st[i].mem);
 	for (int i = 0; i < s_numSnd; i++) if (s_snd[i].data) linearFree(s_snd[i].data);

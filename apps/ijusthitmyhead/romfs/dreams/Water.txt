@@ -29,7 +29,7 @@ tile e  height 2  top boards  side stone
 tile f  height 2.25  top boards  side stone
 tile g  height 2.5  top boards  side stone
 tile h  height 2.75  top boards  side stone  object lamp  glow 15
-tile i  height 2.75  top boards  side stone  object stranger  size 0.5  link garden  caption_range 3
+tile i  height 2.75  top boards  side stone  object stranger_x4  size 0.5  link garden  caption_range 3
 caption i Crying pools and ponds never did us good
 tile j  height 0  top water  scroll 0.1 0  object teeth  size 0.85  ghost
 tile k  height 0  top water  scroll 0.1 0  object teeth  size 0.55  ghost

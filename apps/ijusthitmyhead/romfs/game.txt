@@ -24,6 +24,7 @@ pixel_size = 2        # 1 = the 3DS's full sharpness, 2 = half (chunky pixels, l
 wobble     = 1        # corners of the world snap to a grid this many pixels wide, so it shivers as you move (0 = off)
 warp       = 1        # textures bend and swim instead of staying in correct perspective (0 = off, 0.5 = a little, 1 = full)
 frame_rate = 60       # 30 for the slightly choppy feel of the era
+cull       = on       # skip parts of a dream that are behind you, out of view, or lost in the fog (off = draw all)
 
 # Lamp light (dreams with a darkness setting). A tile with "glow N" lights up its surroundings. If it shows any of these
 # pictures in its frames (object_frames or frames), it only gives light while one of them is showing: a lamp that
@@ -41,3 +42,20 @@ volume_heart   = 1      # the heart monitor's quiet beep and the hum when it dra
 volume_beep       = 0.12   # the beep at each heartbeat
 volume_hum_flower = 0.3    # the light hum while it draws a flower
 volume_hum_eye    = 0.65   # the deep hum while it draws an eye
+
+# Video clips (romfs/video/NAME.ijv, made from any video by tools/make_video.bat, with an optional sound in
+# audio/video/NAME.ogg). Lists are clip names with commas between, "any" (every clip) or none.
+menu_videos       = any    # one plays behind the main menu
+link_videos       = any    # now and then one plays between dreams, instead of the loading picture...
+link_video_chance = 0.12   # ...this often (0 = never, 1 = every time); A skips it
+wake_videos       = any    # now and then one plays on the wake-up screen, instead of the photo of your last view...
+wake_video_chance = 0.25   # ...this often
+# What a clip's colours do, a different one picked each time it plays (commas between):
+#   none (as made), drift (the hues sway a little and back), cycle (the colours lean toward each other and back),
+#   flash (a faint flicker toward negative now and then), wrong (the hues turned a little the wrong way)
+video_colours = drift, cycle, flash, wrong, none
+video_colour_amount = 0.12   # how strong those are: 0.12 = barely there, something just feels off; 1 = very
+                             # strong (drift and wrong turn the hues up to amount x 180 degrees)
+# The Settings page on the 3DS (brighten, volumes, the look, night length, the fps counter) can override the volumes,
+# pixel_size, wobble, warp and day_minutes above: it writes sd:/3ds/ijusthitmyhead/settings.txt. Delete that file to go
+# back to these.

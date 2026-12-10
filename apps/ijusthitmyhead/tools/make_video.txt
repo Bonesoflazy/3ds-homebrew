@@ -1,0 +1,23 @@
+# How tools/make_video.bat shrinks a video for the game (drop any video file on the .bat; several at once is fine).
+# It makes romfs/video/NAME.ijv (the pictures) and, if the video has sound and sound = on, romfs/audio/video/NAME.ogg.
+# NAME is the file's name, cleaned up (lowercase letters, numbers, - and _, at most 23).
+#
+# The pictures are made small on purpose: few pixels, few frames a second, only `colours` colours picked for the
+# whole clip, and each frame stores only what changed. The game then plays with those colours (see game.txt's
+# video_colours), which is where the strange tints come from. Rough size: 100 x 60 at 10 a second is 3 to 10 KB a
+# second of video, depending on how much moves (Claude's 8-second placeholder, a shaky ceiling fan: 73 KB, plus 32 KB of sound).
+
+width   = 100     # pixels across (at most 256). 100 x 60 fills the top screen at 4 screen pixels a pixel
+height  = 60      # pixels down (at most 128). Keep width / height = 5 / 3 to fill the screen without bars
+fps     = 10      # frames a second (1 to 30). Fewer = smaller and choppier
+colours = 16      # colours for the whole clip (2 to 16)
+seconds = 8       # at most this much of the video is used (short clips feel stranger and stay small)
+start   = 0       # start this many seconds into the video
+dither  = none    # none (flat patches of colour, smallest), bayer (an old-computer cross-hatch, bigger) or
+                  # sierra (grainy, much bigger)
+contrast   = 1.1  # 1 = as it is. More contrast and less saturation look more like an old, worn tape
+saturation = 0.9
+keep    = 48      # a pixel keeps its colour until the new one differs by more than this (0 to 255): grain and
+                  # flicker then cost nothing and moving things smear a little. 0 = every change (much bigger)
+sound   = on      # on: the sound comes too (mono Ogg Vorbis, 22 kHz); off: silent
+sound_quality = 0 # Ogg quality, -1 (smallest, rough) to 4; 0 is about 5 KB a second

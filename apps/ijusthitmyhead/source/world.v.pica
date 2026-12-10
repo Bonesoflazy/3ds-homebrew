@@ -22,8 +22,10 @@
 ; Uniforms
 .fvec projection[4], modelView[4]
 .fvec fogParam            ; x = fog start (tiles), y = 1 / (fog end - fog start)
+.fvec fogDir              ; xyz: straight ahead along the ground, in eye space (0, 0, -1 when you look level)
 .fvec snap                ; see above
-.fvec warp                ; x = 0 (correct perspective) .. 1 (fully affine), y = the smallest w used for it (> 0)
+.fvec warp                ; x = 0 (correct perspective) .. 1 (fully affine), y = the smallest w used for it (> 0),
+                          ; z, w: wobble starts at depth z and is whole 1 / w further on
 .fvec uvoff               ; xy: added to the texture coordinate (animated frames, scrolling pictures)
 
 ; Constants
@@ -67,7 +69,17 @@
 	add r5.xy, half, r5.xy
 	flr r5.xy, r5.xy
 	mul r5.xy, snap.zw, r5.xy
-	mul r3.xy, r5.xy, r3.ww
+	mul r5.xy, r5.xy, r3.ww
+	; ...but only by a = clamp((w - warp.z) * warp.w, 0, 1): none for corners near you (or behind you), all from a
+	; little further. A floor tile that reaches behind you is cut where it meets your eye, and a snap of its far
+	; corner, tiny on screen, became a big jump at that cut: looking down (X / B, 2026-12-08) put those tiles in view.
+	add r10.x, -warp.z, r3.w
+	mul r10.x, warp.w, r10.x
+	max r10.x, zeros, r10.x
+	min r10.x, ones, r10.x
+	add r11.xy, -r3.xy, r5.xy
+	mul r11.xy, r10.xx, r11.xy
+	add r3.xy, r3.xy, r11.xy
 	mov outpos, r3
 
 	; Warp: k = 1 + warp * (max(w, warp.y) - 1); send (uv * k, k).
@@ -81,8 +93,11 @@
 	mov outtc0, r7
 	mov outtc0w, r6
 
-	; fog = clamp((distance - start) / (end - start), 0, 1), where distance = -r1.z
-	add r2.x, -fogParam.x, -r1.z
+	; fog = clamp((distance - start) / (end - start), 0, 1), where distance = how far ahead along the ground:
+	; dot(fogDir, r1), which is -r1.z when you look level. Looking up or down (X / B) tilts the eye, and the eye's
+	; own depth would then shrink: far walls beyond the fog would come out of it when you look up.
+	dp3 r2.x, fogDir, r1
+	add r2.x, -fogParam.x, r2.x
 	mul r2.x, fogParam.y, r2.x
 	max r2.x, zeros, r2.x
 	min r2.x, ones, r2.x

@@ -13,6 +13,8 @@
 //   tp X Z [YAW]      you, moved to (X, Z) in tiles, standing on the floor there, facing YAW (radians, 0 = north)
 //   shot NAME         the two screens as sdmc:/3ds/ijusthitmyhead/shots/NAME.bmp (400 x 480)
 //   log WORDS         a line in sdmc:/3ds/ijusthitmyhead/autotest.log (with your position)
+//   menu              (anywhere in the script) start at the main menu; without it a script starts straight in a
+//                     night in save 1
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +31,7 @@
 static u32 s_held, s_down, s_prevHeld;
 static circlePosition s_circle;
 
-static bool s_auto, s_over;
+static bool s_auto, s_over, s_menu;
 static char (*s_lines)[LINE_LEN];
 static int  s_numLines, s_line;
 static int  s_left;                      // frames left of the current command
@@ -72,6 +74,7 @@ void in_init(const Player* p)
 		char* q = text_skip_ws(line);
 		text_trim_end(q);
 		if (!*q) continue;
+		if (!strcmp(q, "menu")) s_menu = true;
 		snprintf(s_lines[s_numLines++], LINE_LEN, "%s", q);
 	}
 	free(text);
@@ -121,12 +124,20 @@ static void next_command(void)
 			s_tpYaw = s_player->yaw;
 			if (sscanf(rest, "%f %f %f", &s_tpX, &s_tpZ, &s_tpYaw) >= 2) s_tp = true;
 		}
+		else if (!strcmp(s_cmd, "menu")) { }
 		else if (!strcmp(s_cmd, "shot")) { snprintf(s_shot, sizeof(s_shot), "%.31s", rest); s_left = 3; s_keys = 0; }
-		else if (!strcmp(s_cmd, "log"))
-			logf_("%s  (you %.2f %.2f %.2f facing %.2f)", rest, s_player->x, s_player->y, s_player->z, s_player->yaw);
+		else if (!strcmp(s_cmd, "log")) {
+			int drawn, total, clips, quads;
+			render_blocks(&drawn, &total);
+			render_clip_stats(&clips, &quads);
+			logf_("%s  (you %.2f %.2f %.2f facing %.2f, %d of %d blocks drawn, %d clips, %d clip quads)", rest, s_player->x,
+			      s_player->y, s_player->z, s_player->yaw, drawn, total, clips, quads);
+		}
 		else logf_("unknown command: %s", l);
 	}
 }
+
+bool in_wants_menu(void) { return !s_auto || s_menu; }
 
 void in_scan(void)
 {

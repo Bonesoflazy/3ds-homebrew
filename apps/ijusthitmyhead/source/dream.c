@@ -10,11 +10,49 @@
 
 void dream_warn(Dream* d, const char* fmt, ...)
 {
-	if (d->num_warnings >= MAX_WARNINGS) { d->more_warnings++; return; }
+	char msg[192];
 	va_list ap;
 	va_start(ap, fmt);
-	vsnprintf(d->warnings[d->num_warnings++], WARN_LEN, fmt, ap);
+	vsnprintf(msg, sizeof(msg), fmt, ap);
 	va_end(ap);
+	// A warning the dream file dismisses ("ignore <text>", from the Dream Maker) is dropped; its text leaves out
+	// the "line N: " in front, since line numbers move when the file is edited.
+	const char* bare = msg;
+	if (!strncmp(msg, "line ", 5)) {
+		const char* c = msg + 5;
+		while (isdigit((unsigned char)*c)) c++;
+		if (c > msg + 5 && c[0] == ':' && c[1] == ' ') bare = c + 2;
+	}
+	for (int i = 0; i < d->num_ignores; i++) if (!strcmp(d->ignores[i], bare)) return;
+	if (d->num_warnings >= MAX_WARNINGS) { d->more_warnings++; return; }
+	size_t n = strlen(msg);                    // cut to fit, as before
+	if (n >= WARN_LEN) n = WARN_LEN - 1;
+	memcpy(d->warnings[d->num_warnings], msg, n);
+	d->warnings[d->num_warnings++][n] = '\0';
+}
+
+// Reads every "ignore <warning>" line first, so a warning is dismissed wherever its line is in the file.
+static void read_ignores(Dream* d, const char* p)
+{
+	while (*p) {
+		const char* e = strchr(p, '\n');
+		size_t len = e ? (size_t)(e - p) : strlen(p);
+		const char* t = p;
+		while (t < p + len && (*t == ' ' || *t == '\t')) t++;
+		if (p + len - t > 7 && !strncmp(t, "ignore", 6) && (t[6] == ' ' || t[6] == '\t') && d->num_ignores < MAX_IGNORES) {
+			char buf[IGNORE_LEN];
+			size_t n = (size_t)(p + len - (t + 7));
+			if (n >= sizeof(buf)) n = sizeof(buf) - 1;
+			memcpy(buf, t + 7, n);
+			buf[n] = '\0';
+			text_strip_comment(buf);
+			text_trim_end(buf);
+			char* w = text_skip_ws(buf);
+			if (*w) snprintf(d->ignores[d->num_ignores++], IGNORE_LEN, "%s", w);
+		}
+		p += len;
+		if (*p) p++;
+	}
 }
 #define warn dream_warn
 
@@ -28,7 +66,23 @@ static int texture_or_warn(Dream* d, int line, const char* name, int fallback)
 	return t;
 }
 
-// frames a,b,c / object_frames a,b,c: picture names
+// Adds a sprite sheet's frames after its first (render_sheet_frames) to a frames list, at its end or at its front.
+// false (with a warning) if the list would be longer than MAX_FRAMES.
+static bool add_sheet(Dream* d, int line, const char* word, int tex, int* out, int* n, bool front)
+{
+	int more[MAX_FRAMES];
+	int m = render_sheet_frames(tex, more, MAX_FRAMES);
+	if (!m) return true;
+	if (*n + m > MAX_FRAMES) { warn(d, "line %d: %s: more than %d pictures", line, word, MAX_FRAMES); return false; }
+	if (front) {
+		memmove(out + m, out, (size_t)*n * sizeof(int));
+		memcpy(out, more, (size_t)m * sizeof(int));
+	} else memcpy(out + *n, more, (size_t)m * sizeof(int));
+	*n += m;
+	return true;
+}
+
+// frames a,b,c / object_frames a,b,c: picture names (a sprite sheet adds all its frames)
 static void parse_pictures(Dream* d, int line, const char* word, char* list, int* out, int* n)
 {
 	for (char* s = list; s && *s; ) {
@@ -37,7 +91,10 @@ static void parse_pictures(Dream* d, int line, const char* word, char* list, int
 		if (*s) {
 			if (*n >= MAX_FRAMES) { warn(d, "line %d: %s: more than %d pictures", line, word, MAX_FRAMES); return; }
 			int tex = texture_or_warn(d, line, s, -1);
-			if (tex >= 0) out[(*n)++] = tex;
+			if (tex >= 0) {
+				out[(*n)++] = tex;
+				if (!add_sheet(d, line, word, tex, out, n, false)) return;
+			}
 		}
 		s = comma ? comma + 1 : NULL;
 	}
@@ -101,6 +158,16 @@ typedef struct { char spawn, start; } Marks;
 //      [frames a,b] [fps N] [scroll X Y] [object_frames a,b] [bob A] [hover H] [pulse A] [shy D]
 //      [wall_bob A] [wall_hover H] [wall_pulse A] [wall_shy D] [wall_fade A S] [glow N] [steps a,b|none]
 //      [caption_range D] [chat_range D] [chat_auto] [chat_name NAME]
+// A clip's place in d->videos (added the first time; -1 with a warning if it's missing or there are too many).
+static int video_index(Dream* d, int line, const char* name)
+{
+	for (int i = 0; i < d->num_videos; i++) if (!strcmp(d->videos[i], name)) return i;
+	if (strlen(name) >= VIDEO_NAME_LEN || !video_exists(name)) { warn(d, "line %d: no clip \"%s\" in video/", line, name); return -1; }
+	if (d->num_videos >= MAX_DREAM_VIDEOS) { warn(d, "line %d: more than %d clips in one dream", line, MAX_DREAM_VIDEOS); return -1; }
+	snprintf(d->videos[d->num_videos], VIDEO_NAME_LEN, "%s", name);
+	return d->num_videos++;
+}
+
 static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 {
 	rest = text_skip_ws(rest);
@@ -117,6 +184,7 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 	t->ch = ch;
 	t->top = t->side = -1;
 	t->object = -1;
+	t->video = -1;
 	t->obj_size = 1.0f;
 	t->fps = 4.0f;
 
@@ -179,8 +247,16 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 			char* v = strtok(NULL, " \t");
 			if (!v) { warn(d, "line %d: steps needs sound names (like grass1,grass2) or none", line); break; }
 			parse_steps(d, line, t, v);
+		} else if (!strcmp(tok, "video")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) { warn(d, "line %d: video needs a clip's name", line); break; }
+			t->video = video_index(d, line, v);
 		} else if (!strcmp(tok, "ghost")) {
 			t->ghost = true;
+		} else if (!strcmp(tok, "random_frames")) {
+			t->random_frames = true;
+		} else if (!strcmp(tok, "walk_through")) {
+			t->walk_through = true;
 		} else if (!strcmp(tok, "chat_auto")) {
 			t->chat_auto = true;
 		} else if (!strcmp(tok, "chat_name")) {
@@ -203,16 +279,28 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 		else { warn(d, "line %d: tile '%c' has no top texture", line, ch); t->top = 0; }
 	}
 	if (t->side < 0) t->side = t->top;
+	// Sprite sheets (pictures named like flower_x4) play their frames by themselves, at fps: the top's before any
+	// frames list, the object's before object_frames, and a side picture that isn't the top on its own.
+	int sheet[MAX_FRAMES];
+	int nsheet = render_sheet_frames(t->top, sheet, MAX_FRAMES);
+	if (nsheet) {
+		// A sliding sheet (the user's binary_x2, 2026-12-09) plays its frames as pictures of their own, each
+		// repeating (render.c load_scroll_texture cuts them), so they don't go in the frames list.
+		if (t->has_scroll) t->scroll_sheet = (u8)nsheet;
+		else add_sheet(d, line, "frames", t->top, t->frames, &t->num_frames, true);
+	}
+	if (t->object >= 0) add_sheet(d, line, "object_frames", t->object, t->obj_frames, &t->num_obj_frames, true);
+	if (t->side != t->top) add_sheet(d, line, "side", t->side, t->side_frames, &t->num_side_frames, false);
 	if (t->has_ceiling && t->ceiling < t->height + 0.5f)
-		warn(d, "line %d: tile '%c' ceiling %.2f is too low: a ceiling goes at least 0.5 above the tile's own "
-		        "height (%.2f)", line, ch, t->ceiling, t->height);
+		warn(d, "line %d: tile '%c' ceiling %g is too low: a ceiling goes at least 0.5 above the tile's own "
+		        "height (%g)", line, ch, (double)t->ceiling, (double)t->height);   // %g: as the Dream Maker writes them
 	if (t->obj_size <= 0.0f) { warn(d, "line %d: size must be above 0", line); t->obj_size = 1.0f; }
 	if (t->fps <= 0.0f) { warn(d, "line %d: fps must be above 0", line); t->fps = 4.0f; }
 	if (t->pulse < 0.0f || t->pulse > 1.0f) { warn(d, "line %d: pulse must be 0 to 1", line); t->pulse = 0.0f; }
 	if (t->shy < 0.0f) { warn(d, "line %d: shy must be 0 or more", line); t->shy = 0.0f; }
 	if (t->caption_range < 0.0f) { warn(d, "line %d: caption_range must be 0 or more", line); t->caption_range = 0.0f; }
 	if (t->chat_range < 0.0f) { warn(d, "line %d: chat_range must be 0 or more", line); t->chat_range = 0.0f; }
-	if ((t->bob || t->hover || t->pulse || t->shy || t->num_obj_frames) && t->object < 0)
+	if ((t->bob || t->hover || t->pulse || t->shy || t->num_obj_frames) && t->object < 0 && t->video < 0)
 		warn(d, "line %d: tile '%c' has bob/hover/pulse/shy/object_frames but no object", line, ch);
 	if (t->wall_pulse < 0.0f || t->wall_pulse > 1.0f) { warn(d, "line %d: wall_pulse must be 0 to 1", line); t->wall_pulse = 0.0f; }
 	if (t->wall_shy < 0.0f) { warn(d, "line %d: wall_shy must be 0 or more", line); t->wall_shy = 0.0f; }
@@ -238,6 +326,126 @@ static void parse_tile(Dream* d, int line, char* rest, Marks* marks)
 			t->has_scroll = false;
 		}
 	}
+}
+
+// thing NAME [picture PIC | model NAME] [size S] [ghost] [face] [link a,b] [move ...] [speed V] [hover H] [bob A]
+//            [pulse A] [shy D] [spin DEG] [fps N]
+// A thing (the user's request, 2026-12-08): defined once, put down any number of times by "place" lines. Models are
+// only named here; dream_load reads them after the whole file (model_load's strtok would cut this line's).
+static void parse_thing(Dream* d, int line, char* rest)
+{
+	text_strip_comment(rest);
+	char* name = strtok(rest, " \t");
+	if (!name) { warn(d, "line %d: thing needs a name", line); return; }
+	for (int i = 0; i < d->num_thing_defs; i++)
+		if (!strcmp(d->thing_defs[i].name, name)) { warn(d, "line %d: thing \"%s\" is defined twice", line, name); return; }
+	if (d->num_thing_defs >= MAX_THING_DEFS) { warn(d, "line %d: more than %d things", line, MAX_THING_DEFS); return; }
+	if (strlen(name) >= NAME_LEN) { warn(d, "line %d: thing name \"%s\" too long", line, name); return; }
+	ThingDef* t = &d->thing_defs[d->num_thing_defs];
+	memset(t, 0, sizeof(*t));
+	snprintf(t->name, NAME_LEN, "%s", name);
+	t->pic = t->model = t->video = -1;
+	t->size = 1.0f;
+	t->speed = 1.0f;
+	t->fps = 4.0f;
+	bool named = false;   // a picture or model word with a name (a missing one has already been warned about)
+	for (char* tok = strtok(NULL, " \t"); tok; tok = strtok(NULL, " \t")) {
+		float* num = NULL;
+		if (!strcmp(tok, "size")) num = &t->size;
+		else if (!strcmp(tok, "speed")) num = &t->speed;
+		else if (!strcmp(tok, "hover")) num = &t->hover;
+		else if (!strcmp(tok, "bob")) num = &t->bob;
+		else if (!strcmp(tok, "pulse")) num = &t->pulse;
+		else if (!strcmp(tok, "shy")) num = &t->shy;
+		else if (!strcmp(tok, "spin")) num = &t->spin;
+		else if (!strcmp(tok, "fps")) num = &t->fps;
+		if (num) {
+			char* v = strtok(NULL, " \t");
+			if (!v || !text_float(v, num)) warn(d, "line %d: %s needs a number", line, tok);
+		} else if (!strcmp(tok, "ghost")) t->ghost = true;
+		else if (!strcmp(tok, "face")) t->face = true;
+		else if (!strcmp(tok, "random_frames")) t->random_frames = true;
+		else if (!strcmp(tok, "picture")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) warn(d, "line %d: picture needs a picture name", line);
+			else { t->pic = texture_or_warn(d, line, v, -1); named = true; }
+		} else if (!strcmp(tok, "video")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) warn(d, "line %d: video needs a clip's name", line);
+			else { t->video = video_index(d, line, v); named = true; }
+		} else if (!strcmp(tok, "model")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) { warn(d, "line %d: model needs a model name", line); continue; }
+			int m;
+			for (m = 0; m < d->num_models; m++) if (!strcmp(d->models[m].name, v)) break;
+			if (m == d->num_models) {
+				if (d->num_models >= MAX_MODELS) { warn(d, "line %d: more than %d models in one dream", line, MAX_MODELS); continue; }
+				if (strlen(v) >= NAME_LEN) { warn(d, "line %d: model name \"%s\" too long", line, v); continue; }
+				snprintf(d->models[d->num_models++].name, NAME_LEN, "%s", v);
+			}
+			t->model = m;
+			named = true;
+		} else if (!strcmp(tok, "link")) {
+			char* v = strtok(NULL, " \t");
+			if (!v) { warn(d, "line %d: link needs dream names", line); continue; }
+			for (char* s = v; s && *s; ) {
+				char* comma = strchr(s, ',');
+				if (comma) *comma = '\0';
+				if (*s) {
+					if (t->num_links >= MAX_LINKS) { warn(d, "line %d: more than %d links", line, MAX_LINKS); break; }
+					if (strlen(s) >= NAME_LEN) warn(d, "line %d: link name \"%s\" too long", line, s);
+					else snprintf(t->links[t->num_links++], NAME_LEN, "%s", s);
+				}
+				s = comma ? comma + 1 : NULL;
+			}
+		} else if (!strcmp(tok, "move")) {
+			char* how = strtok(NULL, " \t");
+			static const char* const MOVES[] = { "still", "pace", "wander", "follow", "flee", "fly", "circle" };
+			int m = -1;
+			for (int i = 0; how && i < 7; i++) if (!strcmp(how, MOVES[i])) m = i;
+			bool two = m == MOVE_PACE || m == MOVE_FLY, one = m == MOVE_WANDER || m == MOVE_FOLLOW || m == MOVE_FLEE || m == MOVE_CIRCLE;
+			char* a = (two || one) ? strtok(NULL, " \t") : NULL;
+			char* b = two ? strtok(NULL, " \t") : NULL;
+			if (m < 0 || (two && (!a || !b || !text_float(a, &t->mx) || !text_float(b, &t->mz))) || (one && (!a || !text_float(a, &t->range)))) {
+				warn(d, "line %d: move needs still, pace X Z, wander R, follow R, flee R, fly X Z or circle R", line);
+				t->move = MOVE_STILL;
+				continue;
+			}
+			t->move = m;
+			if (one && t->range <= 0.0f) { warn(d, "line %d: %s needs a distance above 0", line, how); t->move = MOVE_STILL; }
+			if (two && t->mx == 0.0f && t->mz == 0.0f) { warn(d, "line %d: %s needs X and Z, not both 0", line, how); t->move = MOVE_STILL; }
+		} else warn(d, "line %d: unknown word \"%s\"", line, tok);
+	}
+	if (!named) { warn(d, "line %d: thing \"%s\" needs a picture, a model or a video", line, name); return; }
+	if (t->video >= 0 && t->model >= 0) { warn(d, "line %d: thing \"%s\" has a video and a model; the video is left out", line, name); t->video = -1; }
+	if (t->pic >= 0 && t->model >= 0) { warn(d, "line %d: thing \"%s\" has a picture and a model; the picture is left out", line, name); t->pic = -1; }
+	if (t->size <= 0.0f) { warn(d, "line %d: size must be above 0", line); t->size = 1.0f; }
+	if (t->speed <= 0.0f) { warn(d, "line %d: speed must be above 0", line); t->speed = 1.0f; }
+	if (t->fps <= 0.0f) { warn(d, "line %d: fps must be above 0", line); t->fps = 4.0f; }
+	if (t->pulse < 0.0f || t->pulse > 1.0f) { warn(d, "line %d: pulse must be 0 to 1", line); t->pulse = 0.0f; }
+	if (t->shy < 0.0f) { warn(d, "line %d: shy must be 0 or more", line); t->shy = 0.0f; }
+	if (t->pic >= 0) t->num_frames = render_sheet_frames(t->pic, t->frames, MAX_FRAMES);
+	d->num_thing_defs++;
+}
+
+// place NAME X Z [TURN]: a copy of a thing at (X, Z) in tiles (cell i spans i..i+1), facing TURN degrees (0 = north,
+// 90 = east). Kept until the whole file is read (a place line may come before its thing line).
+typedef struct { char name[NAME_LEN]; float x, z, turn; int line; } Pending;
+static void parse_place(Dream* d, int line, char* rest, Pending* out, int* n)
+{
+	text_strip_comment(rest);
+	char* name = strtok(rest, " \t");
+	char* x = strtok(NULL, " \t");
+	char* z = strtok(NULL, " \t");
+	char* turn = strtok(NULL, " \t");
+	Pending p = { "", 0, 0, 0, line };
+	if (!name || !x || !z || !text_float(x, &p.x) || !text_float(z, &p.z) || (turn && !text_float(turn, &p.turn))) {
+		warn(d, "line %d: place needs a thing's name and where (X Z)", line);
+		return;
+	}
+	if (*n >= MAX_THINGS) { if (*n == MAX_THINGS) warn(d, "line %d: more than %d placed things", line, MAX_THINGS); (*n)++; return; }
+	snprintf(p.name, NAME_LEN, "%s", name);
+	out[(*n)++] = p;
 }
 
 // caption <ch> words...: the words float above every cell of that tile kind.
@@ -310,6 +518,18 @@ static void parse_setting(Dream* d, int line, char* key, char* val)
 		parse_sound(d, line, "music", val, d->music, &d->music_vol);
 	} else if (!strcmp(key, "ambient")) {
 		parse_sound(d, line, "ambient", val, d->ambient, &d->ambient_vol);
+	} else if (!strcmp(key, "contrast") || !strcmp(key, "saturation") || !strcmp(key, "hue") || !strcmp(key, "invert")) {
+		// The dream's colours (2026-12-09). Ranges match the Dream Maker's.
+		float a, lo = 0.0f, hi = 3.0f;
+		const char* eg = "1.2";
+		if (key[0] == 'h') { lo = -360.0f; hi = 360.0f; eg = "15"; }
+		else if (key[0] == 'i') { hi = 1.0f; eg = "0.1"; }
+		else if (key[0] == 's') eg = "0.7";
+		if (!text_float(val, &a) || a < lo || a > hi) warn(d, "line %d: %s must be %g to %g (like %s)", line, key, lo, hi, eg);
+		else if (key[0] == 'c') d->contrast = a;
+		else if (key[0] == 's') d->saturation = a;
+		else if (key[0] == 'h') d->hue = a;
+		else d->invert = a;
 	} else if (!strcmp(key, "lamp_colour")) {
 		if (!text_hex(val, &d->lamp_colour)) warn(d, "line %d: lamp_colour must be 6 hex digits (like FFE0B0)", line);
 	} else if (!strcmp(key, "fog")) {
@@ -337,6 +557,57 @@ static void parse_setting(Dream* d, int line, char* key, char* val)
 	}
 }
 
+// An object's size in tiles: a picture's pixels (32 a tile) x size, or a clip 1 tile wide x size, as tall as its shape.
+static void object_size(const Dream* d, const TileDef* t, float* w, float* h)
+{
+	int pw, ph;
+	if (t->video >= 0 && video_size(d->videos[t->video], &pw, &ph)) {
+		*w = t->obj_size;
+		*h = t->obj_size * ph / pw;
+		return;
+	}
+	render_texture_size(t->object, &pw, &ph);
+	*w = pw / PIXELS_PER_TILE * t->obj_size;
+	*h = ph / PIXELS_PER_TILE * t->obj_size;
+}
+
+// floor_h (walk_through, the user's request 2026-12-09): a normal cell's floor is its height. A walk_through cell's
+// is the lowest floor of the solid cells next to it, spread through thick walk_through walls a cell at a time (so a
+// fake wall in a room's wall line lets you walk through at the room's floor); one with no solid cell near keeps its
+// own height. dream_view.js floorsOf copies it.
+static void set_floors(Dream* d)
+{
+	static const int dx[4] = { 0, 0, -1, 1 }, dz[4] = { -1, 1, 0, 0 };
+	const float none = 1e9f;
+	for (int z = 0; z < d->h; z++)
+		for (int x = 0; x < d->w; x++) {
+			const TileDef* t = dream_tile(d, x, z);
+			d->floor_h[z][x] = !t ? 0.0f : t->walk_through ? none : t->height;
+			d->floor_kind[z][x] = t ? d->cells[z][x] : 0;
+		}
+	for (bool changed = true; changed; ) {
+		changed = false;
+		for (int z = 0; z < d->h; z++)
+			for (int x = 0; x < d->w; x++) {
+				const TileDef* t = dream_tile(d, x, z);
+				if (!t || !t->walk_through) continue;
+				for (int i = 0; i < 4; i++) {
+					int nx = x + dx[i], nz = z + dz[i];
+					if (!dream_tile(d, nx, nz)) continue;
+					float f = d->floor_h[nz][nx];
+					if (f < d->floor_h[z][x] - 0.0001f) {
+						d->floor_h[z][x] = f;
+						d->floor_kind[z][x] = d->floor_kind[nz][nx];
+						changed = true;
+					}
+				}
+			}
+	}
+	for (int z = 0; z < d->h; z++)
+		for (int x = 0; x < d->w; x++)
+			if (d->floor_h[z][x] >= none) d->floor_h[z][x] = d->tiles[d->cells[z][x]].height;
+}
+
 static void place_objects(Dream* d)
 {
 	int fx = 0;
@@ -347,20 +618,21 @@ static void place_objects(Dream* d)
 	for (int z = 0; z < d->h; z++)
 		for (int x = 0; x < d->w; x++) {
 			u8 ti = d->cells[z][x];
-			if (ti == NO_TILE || d->tiles[ti].object < 0) continue;
+			if (ti == NO_TILE || (d->tiles[ti].object < 0 && d->tiles[ti].video < 0)) continue;
 			if (d->num_objects >= MAX_OBJECTS) { warn(d, "more than %d objects; the rest are left out", MAX_OBJECTS); return; }
 			const TileDef* t = &d->tiles[ti];
-			int pw, ph;
-			render_texture_size(t->object, &pw, &ph);
+			float ow, oh;
+			object_size(d, t, &ow, &oh);
 			Object* o = &d->objects[d->num_objects++];
 			o->x = x + 0.5f;
 			o->z = z + 0.5f;
 			o->y = t->height;
-			o->w = pw / PIXELS_PER_TILE * t->obj_size;
-			o->h = ph / PIXELS_PER_TILE * t->obj_size;
+			o->w = ow;
+			o->h = oh;
 			o->r = fminf(fmaxf(o->w * 0.35f, 0.12f), 0.45f);
-			o->tex = t->object;
+			o->tex = t->object >= 0 ? t->object : 0;
 			o->tile = ti;
+			d->obj_at[z][x] = (u16)d->num_objects;   // its index + 1
 		}
 }
 
@@ -373,10 +645,10 @@ static void place_captions(Dream* d)
 		if (ti < 0) { warn(d, "caption for '%c', but there's no tile '%c'", d->captions[i].ch, d->captions[i].ch); continue; }
 		const TileDef* t = &d->tiles[ti];
 		float above = 1.0f;
-		if (t->object >= 0) {
-			int pw, ph;
-			render_texture_size(t->object, &pw, &ph);
-			above = ph / PIXELS_PER_TILE * t->obj_size + t->hover + t->bob + 0.25f;
+		if (t->object >= 0 || t->video >= 0) {
+			float ow, oh;
+			object_size(d, t, &ow, &oh);
+			above = oh + t->hover + t->bob + 0.25f;
 		}
 		for (int z = 0; z < d->h; z++)
 			for (int x = 0; x < d->w; x++) {
@@ -420,6 +692,7 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 	d->sky = 0x3A2550;
 	d->light = 0xFFFFFF;
 	d->lamp_colour = 0xFFFFFF;
+	d->contrast = d->saturation = 1.0f;
 	d->sky_pic = -1;
 	d->sky_repeat = 4;
 	d->fog_start = 4.0f;
@@ -433,6 +706,7 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 
 	char* p = text;
 	if ((u8)p[0] == 0xEF && (u8)p[1] == 0xBB && (u8)p[2] == 0xBF) p += 3;   // UTF-8 BOM from Windows editors
+	read_ignores(d, p);
 
 	// The grid is kept as raw rows and read after every tile is known.
 	char* rows[MAP_MAX_H];
@@ -440,6 +714,8 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 	int   nrows = 0;
 	bool  in_map = false, map_seen = false;
 	Marks marks = { 0, 0 };
+	static Pending places[MAX_THINGS + 1];
+	int nplaces = 0;
 
 	int line = 0;
 	while (*p) {
@@ -463,6 +739,9 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 		if (!strncmp(t, "tile", 4) && (t[4] == ' ' || t[4] == '\t')) { parse_tile(d, line, t + 5, &marks); continue; }
 		if (!strncmp(t, "caption", 7) && (t[7] == ' ' || t[7] == '\t')) { parse_caption(d, line, t + 8); continue; }
 		if (!strncmp(t, "chat", 4) && (t[4] == ' ' || t[4] == '\t')) { parse_chat(d, line, t + 5); continue; }
+		if (!strncmp(t, "ignore", 6) && (t[6] == ' ' || t[6] == '\t')) continue;   // read by read_ignores
+		if (!strncmp(t, "thing", 5) && (t[5] == ' ' || t[5] == '\t')) { parse_thing(d, line, t + 6); continue; }
+		if (!strncmp(t, "place", 5) && (t[5] == ' ' || t[5] == '\t')) { parse_place(d, line, t + 6, places, &nplaces); continue; }
 		text_strip_comment(t);
 		if (!strcmp(t, "map:") || !strcmp(t, "map")) { in_map = true; map_seen = true; continue; }
 
@@ -528,8 +807,33 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 	}
 
 	place_objects(d);
+	set_floors(d);
 	place_captions(d);
 	place_chats(d);
+
+	// Things: their models (missing ones leave the things that use them out), then the copies.
+	bool model_ok[MAX_MODELS];
+	for (int m = 0; m < d->num_models; m++) model_ok[m] = model_load(&d->models[m], d->models[m].name, d);
+	for (int i = 0; i < d->num_thing_defs; i++) {
+		ThingDef* t = &d->thing_defs[i];
+		if (t->model >= 0 && !model_ok[t->model]) { warn(d, "thing \"%s\": no model \"%s\"", t->name, d->models[t->model].name); t->model = -1; }
+	}
+	if (nplaces > MAX_THINGS) nplaces = MAX_THINGS;
+	for (int i = 0; i < nplaces; i++) {
+		const Pending* p = &places[i];
+		int k;
+		for (k = 0; k < d->num_thing_defs; k++) if (!strcmp(d->thing_defs[k].name, p->name)) break;
+		if (k == d->num_thing_defs) { warn(d, "line %d: no thing \"%s\"", p->line, p->name); continue; }
+		if (d->thing_defs[k].pic < 0 && d->thing_defs[k].model < 0 && d->thing_defs[k].video < 0) continue;   // its picture, model or clip is missing
+		if (p->x < 0 || p->z < 0 || p->x > d->w || p->z > d->h) { warn(d, "line %d: place %g %g is outside the map", p->line, (double)p->x, (double)p->z); continue; }
+		Thing* t = &d->things[d->num_things++];
+		memset(t, 0, sizeof(*t));
+		t->def = (u8)k;
+		t->home_x = p->x;
+		t->home_z = p->z;
+		t->turn = p->turn * (float)M_PI / 180.0f;
+	}
+	things_start(d);
 
 	d->min_h = 1e9f; d->max_h = -1e9f;
 	for (int z = 0; z < d->h; z++)
@@ -541,8 +845,22 @@ bool dream_load(Dream* d, const char* file, char* err, size_t errlen)
 			}
 	if (d->min_h > d->max_h) d->min_h = d->max_h = 0.0f;
 	d->bottom = d->min_h - 2.0f;
+
+	// Its colours: the sky (also the fog and fade colour) like the pictures; light and lamp_colour multiply, so they
+	// only take the hue and saturation (white light stays white).
+	grade_make(&d->grade, d->contrast, d->saturation, d->hue, d->invert);
+	if (d->grade.on) {
+		Grade tint;
+		grade_make(&tint, 1.0f, d->saturation, d->hue, 0.0f);
+		d->sky = grade_rgb(&d->grade, d->sky);
+		d->sky_top = grade_rgb(&d->grade, d->sky_top);
+		d->light = grade_rgb(&tint, d->light);
+		d->lamp_colour = grade_rgb(&tint, d->lamp_colour);
+	}
 	return true;
 }
+
+float dream_floor(const Dream* d, int cx, int cz) { return d->floor_h[cz][cx]; }
 
 const TileDef* dream_tile(const Dream* d, int cx, int cz)
 {

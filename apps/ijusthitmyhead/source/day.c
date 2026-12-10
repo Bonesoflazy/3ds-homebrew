@@ -4,7 +4,8 @@
 // there; when the day ends, the average is that day's point on the chart. Where you start dreaming the next night
 // leans toward dreams whose mood is near your last few days.
 //
-// The chart is saved to sdmc:/3ds/ijusthitmyhead/chart.dat once a day, on a background thread (SD writes are slow).
+// The chart is saved to the save slot's chart.dat (sdmc:/3ds/ijusthitmyhead/saveN/, save.c) once a day, through
+// save.c's background writer (SD writes are slow).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,9 +13,6 @@
 #include <sys/stat.h>
 #include "game.h"
 
-#define SAVE_DIR     "sdmc:/3ds/ijusthitmyhead"
-#define SAVE_PATH    SAVE_DIR "/chart.dat"
-#define SAVE_TMP     SAVE_DIR "/chart.tmp"
 #define SAVE_MAGIC   0x4A484D49   // "IMHJ"
 #define SAVE_VERSION 1
 
@@ -94,63 +92,45 @@ static void load_moods(void)
 
 // ---- saving ------------------------------------------------------------------------------------
 
-static Thread        s_thread;
-static ChartSave     s_writing;
-static volatile bool s_failed;
-
-static bool write_file(const ChartSave* c)
-{
-	mkdir("sdmc:/3ds", 0777);   // fine if they already exist
-	mkdir(SAVE_DIR, 0777);
-	FILE* f = fopen(SAVE_TMP, "wb");
-	if (!f) return false;
-	// Only the stored days are written; reading fills the rest with zeros.
-	size_t size = offsetof(ChartSave, days) + c->count * sizeof(MoodPoint);
-	bool ok = fwrite(c, size, 1, f) == 1;
-	ok = (fclose(f) == 0) && ok;
-	if (!ok) { remove(SAVE_TMP); return false; }
-	remove(SAVE_PATH);
-	return rename(SAVE_TMP, SAVE_PATH) == 0;
-}
-
-static void save_thread(void* arg)
-{
-	(void)arg;
-	if (!write_file(&s_writing)) s_failed = true;
-}
-
-void day_shutdown(void)
-{
-	if (!s_thread) return;
-	threadJoin(s_thread, U64_MAX);
-	threadFree(s_thread);
-	s_thread = NULL;
-}
-
+// Only the stored days are written; reading fills the rest with zeros.
 static void save_async(void)
 {
-	day_shutdown();   // one write at a time
-	s_writing = s_chart;
-	s32 prio = 0x30;
-	svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-	if (prio < 0x3F) prio++;   // below the game: it runs while the game waits for the screen
-	s_thread = threadCreate(save_thread, NULL, 16 * 1024, prio, -2, false);
-	if (!s_thread && !write_file(&s_writing)) s_failed = true;
+	char path[64];
+	save_path(save_slot, "chart.dat", path, sizeof(path));
+	save_write(path, &s_chart, offsetof(ChartSave, days) + s_chart.count * sizeof(MoodPoint));
 }
 
-static void load_save(void)
+void day_shutdown(void) { save_wait(); }
+
+// A slot's chart into c (zeros for a new or unreadable one); true if it has one.
+static bool read_chart(int slot, ChartSave* c)
 {
-	memset(&s_chart, 0, sizeof(s_chart));
-	FILE* f = fopen(SAVE_PATH, "rb");
+	memset(c, 0, sizeof(*c));
+	char path[64];
+	save_path(slot, "chart.dat", path, sizeof(path));
+	FILE* f = fopen(path, "rb");
+	bool ok = false;
 	if (f) {
-		size_t n = fread(&s_chart, 1, sizeof(s_chart), f);
+		size_t n = fread(c, 1, sizeof(*c), f);
 		fclose(f);
-		if (n < offsetof(ChartSave, days) || s_chart.magic != SAVE_MAGIC || s_chart.version != SAVE_VERSION ||
-		    s_chart.count > MAX_DAYS || n < offsetof(ChartSave, days) + s_chart.count * sizeof(MoodPoint))
-			memset(&s_chart, 0, sizeof(s_chart));
+		ok = n >= offsetof(ChartSave, days) && c->magic == SAVE_MAGIC && c->version == SAVE_VERSION &&
+		     c->count <= MAX_DAYS && n >= offsetof(ChartSave, days) + c->count * sizeof(MoodPoint);
+		if (!ok) memset(c, 0, sizeof(*c));
 	}
-	s_chart.magic = SAVE_MAGIC;
-	s_chart.version = SAVE_VERSION;
+	c->magic = SAVE_MAGIC;
+	c->version = SAVE_VERSION;
+	return ok;
+}
+
+void day_load_slot(int slot) { read_chart(slot, &s_chart); }
+
+bool day_slot_info(int slot, int* days, MoodPoint* last)
+{
+	static ChartSave c;   // big: not on the stack
+	if (!read_chart(slot, &c) || c.days_total == 0) return false;
+	*days = (int)c.days_total;
+	*last = c.count ? c.days[c.count - 1] : (MoodPoint){ 0, 0 };
+	return true;
 }
 
 // ---- days --------------------------------------------------------------------------------------
@@ -160,13 +140,14 @@ void day_init(void)
 	load_game_txt();
 	load_wake_txt();
 	load_moods();
-	load_save();
+	memset(&s_chart, 0, sizeof(s_chart));
 	day_begin();
 }
 
 void day_begin(void) { s_sumCalm = s_sumBright = s_sumTime = 0.0; }
 
 float day_length(void) { return s_day_seconds; }
+void  day_set_length(float seconds) { if (seconds > 3.0f) s_day_seconds = seconds; }
 
 int day_number(void) { return (int)s_chart.days_total + 1; }
 
@@ -238,4 +219,4 @@ int day_history(const MoodPoint** pts)
 	return (int)s_chart.count;
 }
 
-bool day_save_failed(void) { return s_failed; }
+bool day_save_failed(void) { return save_failed(); }

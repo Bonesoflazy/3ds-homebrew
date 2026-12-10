@@ -1,0 +1,51 @@
+# The Dentists
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = The Dentists
+sky    = FFFFFF
+fog    = 1 10
+light  = FFFFFF
+facing = east
+mood   = -3.5 8
+darkness = 0.6
+ambient = dream_drone 0.3
+
+tile .  height 0  top grass
+tile @  height 0  top grass  spawn
+tile #  height 2  top brick
+tile ,  height 0  top teeth  object teeth  ghost
+tile =  height 0  top grass  object teeth  ghost
+tile -  height 2  top water  ceiling 4 water  link Water
+tile +  height 1.25  top boards  ceiling 2.25 boards
+tile *  height 0  top grass  ceiling 2 boards
+tile :  height 3.5  top brick  ceiling 5.5 brick
+tile ;  height 0.25  top brick  ceiling 4 brick
+tile ~  height 0.5  top brick  ceiling 4 brick
+tile a  height 0.75  top brick  ceiling 4 brick
+tile b  height 1  top brick  ceiling 4 brick
+tile c  height 1.25  top brick  ceiling 3.25 brick
+tile d  height 1.25  top brick  ceiling 3.25 brick  object stranger_x4  size 0.5  link Forest1
+tile e  height 3.5  top brick  ceiling 4 brick
+tile f  height 3.5  top brick  ceiling 4 brick  wall_shy 2.25
+tile g  height 1.25  top brick  ceiling 4 brick  object tree
+tile h  height 1.25  top brick  ceiling 4 brick  object teeth  object_frames clouds,clouds,flower  pulse 0.1  fps 1
+tile i  height 1.25  top brick  ceiling 3.25 brick  object lamp  glow 12
+tile j  height 0  top grass  ceiling 2 boards  object lamp  glow 12
+caption d Nice place, right?..
+
+map:
+     :::::::#########
+     :icdcc:#@.=.=.=#
+::::::ccccc:#.=.=.=.#
+:chcgfccccc:#=.=.=.=#
+:ghhhfccccc:#.=.=.=.#
+:hhccfccccc:::::*::::
+:chgifcccci::*j:*:j*:
+:gchhfccccc::*::*::*:
+::::::ccccc::*:j****:
+     :ccccc::*::*::::
+     :ccccc::**:*:*-:
+     :ccc:::::*:*:*::
+     :ccccba~;*****j:
+     ::::::::::::::::
+end

@@ -1,0 +1,7 @@
+# House: a box model (made with the Dream Maker's model maker).
+# Units are sixteenths of a tile; it stands on (0, 0, 0) and faces north. The format is in source/model.c.
+box -20 0 -16  40 34.75 40  all boards
+box -8 0 -17  16 23 1  all stone  north door
+box -9.75 34.75 -16  20.25 5.75 40  all boards
+box -4.5 31 -16.25  40 8 40.5  rotate 0 0 -30  all brick
+box -35 31 -16.5  40 8 41  rotate 0 0 30  all brick

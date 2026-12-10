@@ -181,15 +181,24 @@ Update the toolchain with `bash.exe -lc "pacman -Syu --noconfirm"`.
   Azahar rewrites the file when it closes. Edit it only while Azahar is closed, and **grep both lines before launching**:
   through Claude's Bash tool a `\\` in a sed or perl pattern reaches the program as one `\`, so
   `s/^volume\\default=true$/.../` silently matched nothing twice and the tests played aloud. Match the backslash with
-  `.` instead (`s/^volume.default=true$/volume\\\\default=false/` style edits need `\\\\` in the replacement). Put both
+  `\W+` or `.` instead, and write it with `chr(92)`, never a typed backslash (`\\` and `\\\\` in the replacement gave no
+  backslash one time and two another): `perl -i -pe 'my $b = chr(92); s/^volume\W+default=true(\r?)$/volume${b}default=false$1/' FILE`. Put both
   lines back afterwards. **Azahar saves the file with CRLF** when it closes (Git Bash's `sed -n` and `od` after it hide the
   `\r`), so a pattern ending in `$` stops matching after the first run: use `(\r?)$` and put `$1` back. Check with
   `perl -ne 'print s/\r/<CR>/r if /^volume/'`.
 - **Headless Chrome's `--virtual-time-budget`** doesn't wait for work on other threads: `decodeAudioData` on a half-second
   clip, or a second decode on the same page, didn't finish before the budget ran out, and the test page never printed.
+  WebGL 2 works headless with `--disable-gpu --use-angle=swiftshader --enable-unsafe-swiftshader` (software
+  rendering; the Dream Maker's 3DS view tests use it and read the pictures back with `toDataURL`).
   Keep test clips tiny (50 ms), decode once per page, and read what you can from file headers instead of decoding.
   Even one 50 ms decode loses the race now and then (about one run in three), so a test runner should rerun a page
   that printed nothing (ijusthitmyhead's `run_tests.sh` tries 3 times).
+- **Timing a web page on the real clock:** headless Chrome's `--virtual-time-budget` (and `--timeout`) freeze
+  `performance.now()`, so every measurement there reads 0 ms. Start Chrome headless with
+  `--remote-debugging-port=9333 --user-data-dir=<scratch folder>` and evaluate the timing code over the DevTools
+  protocol (a small standard-library Python WebSocket client does it). Afterwards close **only that Chrome**: stop
+  the processes whose command line contains `remote-debugging-port=9333` (`Get-CimInstance Win32_Process`).
+  **Never** `taskkill /IM chrome.exe`, not even with a window-title filter: it can close the user's own browser.
 - **picasso** (the shader assembler) accepts a negated uniform (`-name.x`) only as the *first* source of an
   instruction: `add r4.x, inlt.x, -lightParam.x` fails with "invalid source2 register", so write
   `add r4.x, -lightParam.x, inlt.x`.
@@ -260,6 +269,10 @@ file in `romfs/` silently ships stale in the `.3dsx` (the `.cia` rule lists `$(R
 every new app's Makefile needs it): after `export _3DSXDEPS ...` add
 `export ROMFS_DEPS := $(if $(ROMFS),$(shell find $(CURDIR)/$(ROMFS) -type f 2>/dev/null))` and append `$(ROMFS_DEPS)` to the
 `$(OUTPUT).3dsx : $(OUTPUT).elf $(_3DSXDEPS)` rule.
+**Deleting** a file from `romfs/` (or a PNG whose generated `.t3x` lands there) makes nothing newer, so the `.3dsx`
+keeps the old file inside it, and generated files such as ijusthitmyhead's `romfs/gfx/single/<name>.t3x` stay behind
+(the `.cia` packs the folder as it is, so it only carries the leftovers). After deleting, remove the leftovers and the
+`.3dsx`, then build again.
 
 ### RSF essentials
 Start from **`tools/template.rsf`**, which has been checked with makerom v0.19.0. makerom 0.19 rejects some keys found in older RSFs on the web:
@@ -349,8 +362,11 @@ Makefile's `SOURCES` and `INCLUDES`. After moving a source file there, delete th
   it) and sends it with `tools/send_cia.py` (Python, standard library; run with the full path above). The 3DS
   installs it and keeps waiting; **the user starts the game from the HOME Menu themselves** (they asked for that:
   no jumping into the game). `tools/send_cia.bat`: drop `.cia` files on it. Port 5055 (TCP files, UDP discovery).
+  **`send.bat`** in each app's folder (the user's request, 2026-12-07) is `make send` as a double-click: it `cd`s to
+  its own folder and runs devkitPro's bash with `CHERE_INVOKING=1` (so the login shell stays there; no hard-coded
+  path), `send.bat 192.168.x.x` gives the address, and it pauses at the end. The same file works in every app.
   Every app's Makefile has the `send` target; a new app needs it too (copy the `SEND_CIA`/`PYTHON` lines and the
-  rule). Checked in Azahar (its sockets are the PC's, so the sender reaches it at the PC's own address): broadcast
+  rule, and `send.bat`). Checked in Azahar (its sockets are the PC's, so the sender reaches it at the PC's own address): broadcast
   discovery, installs of all three games, replacing an installed copy, and refusing a non-CIA file.
   **Works on the real 3DS** (2026-12-07: ijusthitmyhead.cia, 1.4 MB, found by broadcast at 192.168.86.173,
   sent and installed in 8.5 s, about 170 KB/s). Claude: run `make send` only when the user says CIA Receiver is open.

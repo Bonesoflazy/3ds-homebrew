@@ -1,0 +1,54 @@
+# Somewhere New
+# (The format is explained at the top of garden.txt. Made with the Dream Maker.)
+
+name   = Millers...
+sky    = 4674A0
+fog    = 4 14
+light  = 152C8A
+facing = north
+mood   = 3 -7.5
+darkness = 1
+ambient = hollow_wind 0.2
+
+tile .  height 0  top grass
+tile @  height 0  top grass
+tile #  height 2  top brick
+tile ,  height 0  top water  scroll 0.1 0
+tile =  height 0  top water  scroll 0.1 0  spawn
+tile -  height 0  top water  scroll 0.1 0  object teeth  size 1.5  ghost
+tile +  height 0  top water  scroll 0.1 0  object teeth  size 1.25  ghost
+tile *  height 2.75  top boards  side stone
+tile :  height 0.25  top boards  side stone
+tile ;  height 0.5  top boards  side stone
+tile ~  height 0.75  top boards  side stone
+tile a  height 1  top boards  side stone
+tile b  height 1.25  top boards  side stone
+tile c  height 1.5  top boards  side stone
+tile d  height 1.75  top boards  side stone
+tile e  height 2  top boards  side stone
+tile f  height 2.25  top boards  side stone
+tile g  height 2.5  top boards  side stone
+tile h  height 2.75  top boards  side stone  object lamp  glow 15
+tile i  height 2.75  top boards  side stone  object stranger_x4  size 0.5  link garden  caption_range 3
+caption i Crying pools and ponds never did us good
+tile j  height 0  top water  scroll 0.1 0  object teeth  size 0.85  ghost
+tile k  height 0  top water  scroll 0.1 0  object teeth  size 0.55  ghost
+tile l  height 0  top water  scroll 0.1 0  object teeth  size 0.25  ghost
+tile m  height 0  top water  scroll 0.1 0  object teeth  size 0.1  ghost
+tile n  height 4  top boards  side stone
+
+map:
+nnnnnnnnnnnnnnnnnnn
+nh,,,,mlm,,,,****hn
+n,,,,hlklm,h,h*i**n
+n,,,mlkjklm,,****hn
+n,,mlkj+jklm,h****n
+n,mlkj+-+jklm****hn
+nmhkj+-=-+jklh****n
+n,mlkj+-+jklm****hn
+n,,mlkj+jklm,h****n
+n,,,mlkjklm,,*efghn
+n,,,,mlklmh,,hdcb*n
+nh,,,,hlm,,,,:;~ahn
+nnnnnnnnnnnnnnnnnnn
+end

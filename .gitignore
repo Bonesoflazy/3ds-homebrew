@@ -12,3 +12,8 @@ tools/bin/
 
 # remade by every make cia (tools/banner3d.py --preview)
 **/meta/banner_preview.gif
+__pycache__/
+
+# the user's own video clips and their sounds stay off GitHub (2026-12-10); they still build into the game
+apps/ijusthitmyhead/romfs/video/
+apps/ijusthitmyhead/romfs/audio/video/

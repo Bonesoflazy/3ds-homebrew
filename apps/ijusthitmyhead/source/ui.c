@@ -10,11 +10,12 @@
 UiLook ui = {
 	.bg_top = 0x3B2B5E, .bg_bottom = 0x18132C, .panel = 0x251D3C, .edge = 0x6A5A96, .text = 0xF4EEFF, .dim = 0x9C92B8,
 	.heart = 0xFF4E6E, .trace = 0x6CFFA8, .halo = 0xFFE9A0, .iris = 0x7046A8, .paper = 0xF2E8D8,
-	.bpm = "bpm", .controls = "L/R sidestep   B run   SELECT map/chart   START quit",
-	.wake_title = "Your chart", .wake_keys = "A: sleep again      START: quit",
-	.wave = 1.5f, .drift = 40.0f, .eye = true, .halo_on = true, .glyphs = true, .photo = true,
+	.bpm = "bpm", .controls = "L/R step   A run   X/B look   SELECT map   START menu",
+	.wake_title = "Your chart", .wake_keys = "A: sleep again      START: menu",
+	.wave = 1.5f, .drift = 40.0f, .eye = true, .halo_on = true, .glyphs = true, .photo = true, .map_fog = true, .readout = READOUT_FPS,
 	.lid = 0x080808, .drain_col = 0xDCD8E6, .dim_secs = 15.0f, .lid_secs = 10.0f,
 	.shake_secs = 3.0f, .shake = 1.0f, .lids = true, .drain = true, .blur = true, .timer_numbers = false,
+	.show_warnings = false,
 	.chat_box = 0x1A1430, .chat_edge = 0x8A78C0, .chat_text = 0xF4EEFF, .chat_name = 0xFFE9A0,
 	.chat_prompt = "talk", .chat_speed = 40.0f,
 	.loading = true, .load_frames = 2, .load_secs = 0.5f, .load_hold = 1.0f, .load_wobble = 7.0f,
@@ -67,12 +68,16 @@ static void setting(const char* key, char* val)
 	else if (!strcmp(key, "eye"))    ui.eye     = on_off(val);
 	else if (!strcmp(key, "halo"))   ui.halo_on = on_off(val);
 	else if (!strcmp(key, "glyphs")) ui.glyphs  = on_off(val);
+	else if (!strcmp(key, "map_fog")) ui.map_fog = on_off(val);
+	else if (!strcmp(key, "readout")) ui.readout = !strcmp(val, "off") ? READOUT_OFF : !strcmp(val, "ms") ? READOUT_MS :
+	                                             !strcmp(val, "timings") ? READOUT_TIMINGS : READOUT_FPS;
 	else if (!strcmp(key, "photo"))  ui.photo   = on_off(val);
 	else if (!strcmp(key, "lids"))   ui.lids    = on_off(val);
 	else if (!strcmp(key, "drain"))  ui.drain   = on_off(val);
 	else if (!strcmp(key, "blur"))   ui.blur    = on_off(val);
 	else if (!strcmp(key, "dim_seconds")   && text_float(val, &f)) ui.dim_secs   = f < 0 ? 0 : f > 120 ? 120 : f;
 	else if (!strcmp(key, "timer_numbers")) ui.timer_numbers = on_off(val);
+	else if (!strcmp(key, "show_warnings")) ui.show_warnings = on_off(val);
 	else if (!strcmp(key, "lid_seconds")   && text_float(val, &f)) ui.lid_secs   = f < 0 ? 0 : f > 120 ? 120 : f;
 	else if (!strcmp(key, "shake_seconds") && text_float(val, &f)) ui.shake_secs = f < 0 ? 0 : f > 10 ? 10 : f;
 	else if (!strcmp(key, "shake")         && text_float(val, &f)) ui.shake      = f < 0 ? 0 : f > 2 ? 2 : f;
@@ -197,15 +202,13 @@ void ui_panel_col(float x, float y, float w, float h, float t, float seed, u32 f
 // Centred text. With amount > 0 each letter is drawn on its own and floats away from its place (0..1 = how far).
 void ui_drift_text(C2D_TextBuf buf, const char* s, float cx, float y, float size, u32 col, float amount, float t)
 {
-	C2D_Text whole;
-	C2D_TextParse(&whole, buf, s);
+	const C2D_Text* whole = hud_text(s);   // kept from frame to frame
 	if (amount <= 0.01f) {
-		C2D_TextOptimize(&whole);
-		C2D_DrawText(&whole, C2D_WithColor | C2D_AlignCenter, cx, y, 0.5f, size, size, col);
+		C2D_DrawText(whole, C2D_WithColor | C2D_AlignCenter, cx, y, 0.5f, size, size, col);
 		return;
 	}
 	float total;
-	C2D_TextGetDimensions(&whole, size, size, &total, NULL);
+	C2D_TextGetDimensions(whole, size, size, &total, NULL);
 	float x = cx - total / 2;
 	int k = 0;
 	for (const char* c = s; *c; k++) {
